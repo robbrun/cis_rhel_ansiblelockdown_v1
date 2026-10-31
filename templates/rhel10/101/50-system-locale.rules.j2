@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+#
+# Fiserv CIS Compliance
+# RHEL10 CIS controls 6.3.3.5 through 6.3.3.9
+# Monitor changes to system network configuration
+
+{% for arch in ['b32', 'b64'] %}
+-a always,exit -F arch={{ arch }} -S sethostname,setdomainname -F auid>=1000 -F auid!=unset -F key=system-locale
+-a always,exit -F arch={{ arch }} -F path=/etc/issue -F perm=wa -F key=system-locale
+-a always,exit -F arch={{ arch }} -F path=/etc/issue.net -F perm=wa -F key=system-locale
+-a always,exit -F arch={{ arch }} -F path=/etc/hosts -F perm=wa -F key=system-locale
+-a always,exit -F arch={{ arch }} -F path=/etc/hostname -F perm=wa -F key=system-locale
+-a always,exit -F arch={{ arch }} -F path=/etc/sysconfig/network -F perm=wa -F key=system-locale
+-a always,exit -F arch={{ arch }} -F dir=/etc/NetworkManager/system-connections/ -F perm=wa -F key=system-locale
+-a always,exit -F arch={{ arch }} -F path=/etc/NetworkManager -F perm=wa -F key=system-locale
+{% endfor %}

@@ -1,0 +1,505 @@
+---
+# This task file deploys the Fiserv-managed SSH baseline:
+#   - /etc/ssh/sshd_config
+#   - /etc/ssh/sshd_config.d/01-fiserv-cis-ssh.conf
+#
+# The individual evidence tasks are intentionally not implemented as
+# a loop. This allows the callback plugin to create one Splunk entry
+# tied to each individual CIS rule number.
+#
+# RHEL8 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 8 Benchmark v3.0.0
+#
+# Managed controls:
+#   4.2.5  Ensure sshd Banner is configured
+#   4.2.7  Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured
+#   4.2.8  Ensure sshd DisableForwarding is enabled
+#   4.2.9 Ensure sshd HostbasedAuthentication is disabled
+#   4.2.10 Ensure sshd IgnoreRhosts is enabled
+#   4.2.12 Ensure sshd LoginGraceTime is configured
+#   4.2.13 Ensure sshd LogLevel is configured
+#   4.2.15 Ensure sshd MaxAuthTries is configured
+#   4.2.17 Ensure sshd MaxStartups is configured
+#   4.2.16 Ensure sshd MaxSessions is configured
+#   4.2.18 Ensure sshd PermitEmptyPasswords is disabled
+#   4.2.19 Ensure sshd PermitRootLogin is disabled
+#   4.2.20 Ensure sshd PermitUserEnvironment is disabled
+#   4.2.21 Ensure sshd UsePAM is enabled
+# Additional Fiserv-managed SSH settings:
+# Ensure sshd GSSAPIAuthentication is disabled
+# X11Forwarding
+
+
+- name: "4.2.x | PATCH | Manage Fiserv SSH baseline | RHEL8 300"
+  when: fiserv_rhel8cis_rule_4_2_sshd_template | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_2_sshd_template
+    - level1-server
+    - level1-workstation
+    - patch
+    - sshd
+  block:
+
+    - name: "4.2.x | PATCH | Ensure SSH drop-in directory exists | RHEL8 300"
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: "4.2.x | PATCH | Remove legacy PermitRootLogin override | RHEL8 300"
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/01-permitrootlogin.conf
+        state: absent
+      notify: Validate and reload sshd
+
+#    - name: "4.2.x | PATCH | Remove superseded 99 Fiserv SSH baseline"
+#      ansible.builtin.file:
+#        path: /etc/ssh/sshd_config.d/99-fiserv-cis-ssh.conf
+#        state: absent
+#      notify: Validate and reload sshd
+
+    ####################################################################
+    # Deploy baseline sshd_config
+    ####################################################################
+
+    - name: "4.2.x | PATCH | Deploy baseline sshd_config | RHEL8 300"
+      ansible.builtin.template:
+        src: rhel8/300/sshd_config.j2
+        dest: /etc/ssh/sshd_config
+        owner: root
+        group: root
+        mode: "0600"
+        validate: "/usr/sbin/sshd -t -f %s"
+      register: fiserv_rhel8_sshd_base_template
+      notify: Validate and reload sshd
+
+    - name: "4.2.x | PATCH | Deploy Fiserv CIS SSH configuration | RHEL8 300"
+      ansible.builtin.template:
+        src: rhel8/300/01-fiserv-cis-ssh.conf.j2
+        dest: /etc/ssh/sshd_config.d/01-fiserv-cis-ssh.conf
+        owner: root
+        group: root
+        mode: '0600'
+        validate: '/usr/sbin/sshd -t -f %s'
+      register: fiserv_rhel8_sshd_template
+      notify: Validate and reload sshd
+
+    # Flush here so the effective configuration and service validation
+    # reflect the newly rendered file during this play.
+    - name: "4.2.x | PATCH | Apply pending SSH handlers | RHEL8 300"
+      ansible.builtin.meta: flush_handlers
+
+    - name: "4.2.x | AUDIT | Validate SSH server configuration syntax | RHEL8 300"
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: "4.2.x | AUDIT | Gather effective SSH server configuration | RHEL8 300"
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -T
+      register: fiserv_rhel8_sshd_effective_config
+      changed_when: false
+
+    ####################################################################
+    # 4.2.5
+    ####################################################################
+
+    - name: "4.2.5 | AUDIT | Ensure sshd Banner is configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          banner {{ rhel8cis_ssh_banner | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^banner ')
+            | list
+            | first
+            | default('banner not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.5
+
+    ####################################################################
+    # 4.2.7
+    ####################################################################
+
+    - name: "4.2.7 | AUDIT | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          clientaliveinterval {{ rhel8cis_sshd_clientaliveinterval }};
+          clientalivecountmax {{ rhel8cis_sshd_clientalivecountmax }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            (
+              fiserv_rhel8_sshd_effective_config.stdout_lines
+              | select('match', '^clientaliveinterval ')
+              | list
+            )
+            +
+            (
+              fiserv_rhel8_sshd_effective_config.stdout_lines
+              | select('match', '^clientalivecountmax ')
+              | list
+            )
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level2-server
+        - level1-workstation
+        - level2-workstation
+        - audit
+        - sshd
+        - rule_4.2.7
+
+    ####################################################################
+    # 4.2.8
+    ####################################################################
+
+    - name: "4.2.8 | AUDIT | Ensure sshd DisableForwarding is enabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          disableforwarding {{ rhel8cis_ssh_disableforwarding | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^disableforwarding ')
+            | list
+            | first
+            | default('disableforwarding not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level2-server
+        - level2-workstation
+        - audit
+        - sshd
+        - rule_4.2.8
+
+    ####################################################################
+    # Fiserv-managed setting: GSSAPIAuthentication
+    ####################################################################
+
+    - name: "FISERV SSH | AUDIT | Ensure sshd GSSAPIAuthentication is disabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          gssapiauthentication {{ rhel8cis_ssh_gssapiauthentication | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^gssapiauthentication ')
+            | list
+            | first
+            | default('gssapiauthentication not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - fiserv_sshd_gssapiauthentication
+
+    ####################################################################
+    # 4.2.9
+    ####################################################################
+
+    - name: "4.2.9 | AUDIT | Ensure sshd HostbasedAuthentication is disabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          hostbasedauthentication {{ rhel8cis_ssh_hostbasedauthentication | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^hostbasedauthentication ')
+            | list
+            | first
+            | default('hostbasedauthentication not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.9
+
+    ####################################################################
+    # 4.2.10
+    ####################################################################
+
+    - name: "4.2.10 | AUDIT | Ensure sshd IgnoreRhosts is enabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          ignorerhosts {{ rhel8cis_ssh_ignorerhosts | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^ignorerhosts ')
+            | list
+            | first
+            | default('ignorerhosts not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.10
+
+    ####################################################################
+    # 4.2.12
+    ####################################################################
+
+    - name: "4.2.12 | AUDIT | Ensure sshd LoginGraceTime is configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          logingracetime {{ rhel8cis_sshd_logingracetime }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^logingracetime ')
+            | list
+            | first
+            | default('logingracetime not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.12
+
+    ####################################################################
+    # 4.2.13
+    ####################################################################
+
+    - name: "4.2.13 | AUDIT | Ensure sshd LogLevel is configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          loglevel {{ rhel8cis_ssh_loglevel | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^loglevel ')
+            | list
+            | first
+            | default('loglevel not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.13
+
+    ####################################################################
+    # 4.2.15
+    ####################################################################
+
+    - name: "4.2.15 | AUDIT | Ensure sshd MaxAuthTries is configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          maxauthtries {{ rhel8cis_ssh_maxauthtries }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^maxauthtries ')
+            | list
+            | first
+            | default('maxauthtries not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.15
+
+    ####################################################################
+    # 4.2.17
+    ####################################################################
+
+    - name: "4.2.17 | AUDIT | Ensure sshd MaxStartups is configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          maxstartups {{ rhel8cis_ssh_maxstartups }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^maxstartups ')
+            | list
+            | first
+            | default('maxstartups not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.17
+
+    ####################################################################
+    # 4.2.16
+    ####################################################################
+
+    - name: "4.2.16 | AUDIT | Ensure sshd MaxSessions is configured | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          maxsessions {{ rhel8cis_ssh_maxsessions }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^maxsessions ')
+            | list
+            | first
+            | default('maxsessions not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.16
+
+    ####################################################################
+    # 4.2.18
+    ####################################################################
+
+    - name: "4.2.18 | AUDIT | Ensure sshd PermitEmptyPasswords is disabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          permitemptypasswords {{ rhel8cis_ssh_permitemptypasswords | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^permitemptypasswords ')
+            | list
+            | first
+            | default('permitemptypasswords not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.18
+
+    ####################################################################
+    # 4.2.19
+    ####################################################################
+
+    - name: "4.2.19 | AUDIT | Ensure sshd PermitRootLogin is disabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          permitrootlogin {{ rhel8cis_ssh_permitrootlogin | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^permitrootlogin ')
+            | list
+            | first
+            | default('permitrootlogin not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.19
+        - NIST800-53R5_AC-6
+        - NIST800-53R5_IA-2
+
+    ####################################################################
+    # 4.2.20
+    ####################################################################
+
+    - name: "4.2.20 | AUDIT | Ensure sshd PermitUserEnvironment is disabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          permituserenvironment {{ rhel8cis_ssh_permituserenvironment | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^permituserenvironment ')
+            | list
+            | first
+            | default('permituserenvironment not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.20
+
+    ####################################################################
+    # 4.2.21
+    ####################################################################
+
+    - name: "4.2.21 | AUDIT | Ensure sshd UsePAM is enabled | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: >-
+          usepam {{ rhel8cis_ssh_usepam | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel8_sshd_effective_config.stdout_lines
+            | select('match', '^usepam ')
+            | list
+            | first
+            | default('usepam not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_4_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_4.2.21        

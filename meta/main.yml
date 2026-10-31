@@ -1,0 +1,8 @@
+---
+galaxy_info:
+  author: Rob Brunner
+  description: Linux Architecture Fiserv CIS role for supplementing Ansible Lockdown
+  license: Proprietary
+  min_ansible_version: "2.15"
+
+dependencies: []

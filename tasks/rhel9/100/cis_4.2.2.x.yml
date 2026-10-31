@@ -1,0 +1,140 @@
+---
+###############################################################################
+# RHEL 9 CIS Benchmark 1.0.0
+# Section 4.2.2 - Configure journald
+#
+# These controls are implemented here because the upstream Ansible Lockdown
+# role skips portions of the journald configuration when:
+#
+#   rhel9cis_syslog: rsyslog
+#
+# Fiserv uses both systemd-journald and rsyslog, while requiring
+# ForwardToSyslog to remain disabled.
+###############################################################################
+
+###############################################################################
+# 4.2.2.5 Ensure journald is not configured to send logs to rsyslog
+###############################################################################
+
+- name: "4.2.2.5 | PATCH | Ensure journald is not configured to send logs to rsyslog | RHEL9 100"
+  when: fiserv_rhel9cis_rule_4_2_2_5 | bool
+  vars:
+    fiserv_compliance_expected_value: "ForwardToSyslog=no"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_4.2.2.5
+    - fiserv_rule_4.2.2.5
+    - NIST800-53R5_AU-2
+    - NIST800-53R5_AU-6
+    - NIST800-53R5_AU-7
+    - NIST800-53R5_AU-12
+  notify: Restart journald
+
+  block:
+
+    - name: "4.2.2.5 | PATCH | Ensure drop-in directory exists | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "ForwardToSyslog=no"
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "4.2.2.5 | PATCH | Deploy ForwardToSyslog configuration | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "ForwardToSyslog=no"
+      ansible.builtin.template:
+        src: rhel9/100/forwardtosyslog.conf.j2
+        dest: /etc/systemd/journald.conf.d/forwardtosyslog.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+###############################################################################
+# 4.2.2.3 Ensure journald is configured to compress large log files
+###############################################################################
+
+- name: "4.2.2.3 | PATCH | Ensure journald is configured to compress large log files | RHEL9 100"
+  when: fiserv_rhel9cis_rule_4_2_2_3 | bool
+  vars:
+    fiserv_compliance_expected_value: "Compress=yes"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_4.2.2.3
+    - fiserv_rule_4.2.2.3
+    - NIST800-53R5_AU-4
+  notify: Restart journald
+
+  block:
+
+    - name: "4.2.2.3 | PATCH | Ensure drop-in directory exists | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "Compress=yes"
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "4.2.2.3 | PATCH | Configure journald compression | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "Compress=yes"
+      ansible.builtin.template:
+        src: rhel9/100/storage.conf.j2
+        dest: /etc/systemd/journald.conf.d/storage.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+###############################################################################
+# 4.2.2.4 Ensure journald is configured to write logfiles to persistent disk
+###############################################################################
+
+- name: "4.2.2.4 | PATCH | Ensure journald is configured to write logfiles to persistent disk | RHEL9 100"
+  when: fiserv_rhel9cis_rule_4_2_2_4 | bool
+  vars:
+    fiserv_compliance_expected_value: "Storage=persistent"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_4.2.2.4
+    - fiserv_rule_4.2.2.4
+    - NIST800-53R5_AU-3
+    - NIST800-53R5_AU-12
+  notify: Restart journald
+
+  block:
+
+    - name: "4.2.2.4 | PATCH | Ensure drop-in directory exists | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "Storage=persistent"
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "4.2.2.4 | PATCH | Configure journald persistent storage | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "Storage=persistent"
+      ansible.builtin.template:
+        src: rhel9/100/storage.conf.j2
+        dest: /etc/systemd/journald.conf.d/storage.conf
+        owner: root
+        group: root
+        mode: "0644"

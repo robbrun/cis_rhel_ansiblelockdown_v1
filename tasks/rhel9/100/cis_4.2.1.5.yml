@@ -1,0 +1,25 @@
+---
+###############################################################################
+# RHEL 9 CIS Benchmark 1.0.0
+# Section 4.2.1 - Configure rsyslog
+###############################################################################
+
+- name: "4.2.1.5 | PATCH | Ensure logging is configured | RHEL9 100"
+  ansible.builtin.template:
+    src: rhel9/100/60-fiserv-cis.conf.j2
+    dest: /etc/rsyslog.d/60-fiserv-cis.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    fiserv_compliance_expected_value: "/etc/rsyslog.d/60-fiserv-cis.conf"
+  notify: Restart rsyslog
+  when:
+    - fiserv_rhel9cis_rule_4_2_1_5 | bool
+  tags:
+    - level1-server
+    - patch
+    - rule_4.2.1.5
+    - fiserv_rule_4.2.1.5
+    - rsyslog
+    - fiserv

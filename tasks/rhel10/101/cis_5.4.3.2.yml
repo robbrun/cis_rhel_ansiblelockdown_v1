@@ -1,0 +1,23 @@
+---
+- name: "5.4.3.2 | PATCH | Ensure TMOUT is configured | RHEL10 101"
+  when: fiserv_rhel10cis_rule_5_4_3_2
+  vars:
+    fiserv_compliance_expected_value: "TMOUT={{ rhel10cis_shell_session_timeout }}"
+  tags:
+    - fiserv
+    - patch
+    - rule_5.4.3.2
+
+  block:
+    - name: "5.4.3.2 | PATCH | Deploy TMOUT configuration | RHEL10 101"
+      ansible.builtin.template:
+        src: templates/rhel10/101/tmout.sh.j2
+        dest: /etc/profile.d/tmout.sh
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT files | RHEL10 101"
+      ansible.builtin.file:
+        path: /etc/profile.d/50-tmout.sh
+        state: absent

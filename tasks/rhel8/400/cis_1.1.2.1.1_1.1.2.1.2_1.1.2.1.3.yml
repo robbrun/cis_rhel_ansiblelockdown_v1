@@ -1,0 +1,246 @@
+---
+# =============================================================================
+# Fiserv custom RHEL8 /tmp controls
+#
+# Replaces upstream RHEL8 CIS controls:
+#   1.1.2.1.1 - Ensure /tmp is tmpfs or a separate partition
+#   1.1.2.1.2 - Ensure nodev option set on /tmp partition
+#   1.1.2.1.3 - Ensure nosuid option set on /tmp partition
+#
+# 1.1.2.1.4 noexec is intentionally disabled.
+#
+# The upstream tasks are disabled because they notify "Remount /tmp", whose
+# RHEL8 handler performs a disruptive restart of tmp.mount.
+# =============================================================================
+
+- name: "1.1.2.1.1 | AUDIT | Ensure /tmp is tmpfs or a separate partition | RHEL8 400"
+  when: fiserv_rhel8cis_rule_1_1_2_1_1 | bool
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - audit
+    - mounts
+    - NIST800-53R5_AC-3
+    - CCI-000366
+    - rule_1.1.2.1.1
+    - fiserv_custom
+  vars:
+    warn_control_id: "1.1.2.1.1"
+    mount_point: "/tmp"
+  block:
+    - name: "1.1.2.1.1 | AUDIT | Discover /tmp mount | RHEL8 400"
+      ansible.builtin.command:
+        cmd: findmnt -kn --target "{{ mount_point }}"
+      changed_when: false
+      register: discovered_tmp_mount
+      failed_when: discovered_tmp_mount.rc not in [0, 1]
+
+    - name: "1.1.2.1.1 | AUDIT | Warn when /tmp is not a separate mount | RHEL8 400"
+      when: discovered_tmp_mount.rc == 1
+      ansible.builtin.debug:
+        msg: "Warning!! {{ mount_point }} is not tmpfs or a separate partition"
+
+    - name: "1.1.2.1.1 | AUDIT | Record warning | RHEL8 400"
+      when: discovered_tmp_mount.rc == 1
+      ansible.builtin.import_tasks:
+        file: ../../../../cis_rhel_8_ansiblelockdown_v4.0.0/tasks/warning_facts.yml
+
+# -----------------------------------------------------------------------------
+# /tmp configured through /etc/fstab
+# -----------------------------------------------------------------------------
+
+- name: "1.1.2.1.2 | PATCH | Ensure nodev option set on /tmp partition | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_1_1_2_1_2 | bool
+    - not rhel8cis_tmp_svc | bool
+    - prelim_mount_point_fs_and_options is defined
+    - prelim_mount_point_fs_and_options['/tmp'] is defined
+    - prelim_mount_point_fs_and_options['/tmp']['src'] != "tmpfs"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - mounts
+    - rule_1.1.2.1.2
+    - NIST800-53R5_AC-3
+    - NIST800-53R5_MP-2
+    - fiserv_custom
+  vars:
+    mount_point: "/tmp"
+    required_option: "nodev"
+  ansible.builtin.set_fact:
+    prelim_mount_point_fs_and_options: >-
+      {{
+        prelim_mount_point_fs_and_options
+        | combine(
+            {
+              mount_point: {
+                'options':
+                  prelim_mount_point_fs_and_options[mount_point]['options']
+                  + [required_option]
+              }
+            },
+            recursive=true
+          )
+      }}
+  changed_when: >-
+    required_option not in
+    prelim_mount_point_fs_and_options[mount_point]['original_options']
+  notify: "Fiserv safely apply /tmp mount options"
+
+- name: "1.1.2.1.3 | PATCH | Ensure nosuid option set on /tmp partition | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_1_1_2_1_3 | bool
+    - not rhel8cis_tmp_svc | bool
+    - prelim_mount_point_fs_and_options is defined
+    - prelim_mount_point_fs_and_options['/tmp'] is defined
+    - prelim_mount_point_fs_and_options['/tmp']['src'] != "tmpfs"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - mounts
+    - rule_1.1.2.1.3
+    - NIST800-53R5_AC-3
+    - NIST800-53R5_MP-2
+    - fiserv_custom
+  vars:
+    mount_point: "/tmp"
+    required_option: "nosuid"
+  ansible.builtin.set_fact:
+    prelim_mount_point_fs_and_options: >-
+      {{
+        prelim_mount_point_fs_and_options
+        | combine(
+            {
+              mount_point: {
+                'options':
+                  prelim_mount_point_fs_and_options[mount_point]['options']
+                  + [required_option]
+              }
+            },
+            recursive=true
+          )
+      }}
+  changed_when: >-
+    required_option not in
+    prelim_mount_point_fs_and_options[mount_point]['original_options']
+  notify: "Fiserv safely apply /tmp mount options"
+
+# -----------------------------------------------------------------------------
+# /tmp configured through tmp.mount
+# -----------------------------------------------------------------------------
+
+- name: "1.1.2.1.1 | PATCH | Ensure /tmp is configured | RHEL8 400"
+  when:
+    - rhel8cis_tmp_svc | bool
+    - fiserv_rhel8cis_rule_1_1_2_1_1 | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_1_1_2_1_1
+    - level1-server
+    - level1-workstation
+    - patch
+    - mounts
+    - rule_1.1.2.1.1
+    - NIST800-53R5_AC-3
+  vars:
+    mount_point: "/tmp"
+  ansible.builtin.template:
+    src: rhel8/400/etc/systemd/system/tmp.mount.j2
+    dest: /etc/systemd/system/tmp.mount
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "Fiserv safely apply /tmp mount options"
+
+###########################################################################
+# Gather evidence once
+###########################################################################
+
+- name: "1.1.2.1.x | AUDIT | Gather /tmp mount configuration | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_1_1_2_1_1 | default(false) | bool
+      or fiserv_rhel8cis_rule_1_1_2_1_2 | default(false) | bool
+      or fiserv_rhel8cis_rule_1_1_2_1_3 | default(false) | bool
+  tags:
+    - fiserv
+    - mounts
+    - audit
+  ansible.builtin.command:
+    cmd: findmnt -no SOURCE,FSTYPE,OPTIONS /tmp
+  register: fiserv_rhel8_tmp_mount_configuration
+  changed_when: false
+
+###########################################################################
+# 1.1.2.1.1
+###########################################################################
+
+- name: "1.1.2.1.1 | AUDIT | Ensure /tmp is tmpfs or a separate partition | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_1_1_2_1_1 | default(false) | bool
+  vars:
+    fiserv_compliance_expected_value: "/tmp separate mount or tmpfs"
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_1_1_2_1_1
+    - level1-server
+    - level1-workstation
+    - audit
+    - mounts
+    - rule_1.1.2.1.1
+    - NIST800-53R5_AC-3
+    - CCI-000366
+  ansible.builtin.debug:
+    msg:
+      - "Current configuration: {{ fiserv_rhel8_tmp_mount_configuration.stdout | default('unknown') }}"
+      - "Expected value: {{ fiserv_compliance_expected_value }}"
+
+###########################################################################
+# 1.1.2.1.2
+###########################################################################
+
+- name: "1.1.2.1.2 | AUDIT | Ensure nodev option set on /tmp partition | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_1_1_2_1_2 | default(false) | bool
+  vars:
+    fiserv_compliance_expected_value: "/tmp mounted with nodev"
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_1_1_2_1_2
+    - level1-server
+    - level1-workstation
+    - audit
+    - mounts
+    - rule_1.1.2.1.2
+    - NIST800-53R5_AC-3
+    - NIST800-53R5_MP-2
+  ansible.builtin.debug:
+    msg:
+      - "Current configuration: {{ fiserv_rhel8_tmp_mount_configuration.stdout | default('unknown') }}"
+      - "Expected value: {{ fiserv_compliance_expected_value }}"
+
+###########################################################################
+# 1.1.2.1.3
+###########################################################################
+
+- name: "1.1.2.1.3 | AUDIT | Ensure nosuid option set on /tmp partition | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_1_1_2_1_3 | default(false) | bool
+  vars:
+    fiserv_compliance_expected_value: "/tmp mounted with nosuid"
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_1_1_2_1_3
+    - level1-server
+    - level1-workstation
+    - audit
+    - mounts
+    - rule_1.1.2.1.3
+    - NIST800-53R5_AC-3
+    - NIST800-53R5_MP-2
+  ansible.builtin.debug:
+    msg:
+      - "Current configuration: {{ fiserv_rhel8_tmp_mount_configuration.stdout | default('unknown') }}"
+      - "Expected value: {{ fiserv_compliance_expected_value }}"

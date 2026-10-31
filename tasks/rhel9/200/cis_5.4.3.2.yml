@@ -1,0 +1,41 @@
+---
+- name: "5.4.3.2 | PATCH | Ensure TMOUT is configured | RHEL9 200"
+  when: fiserv_rhel9cis_rule_5_4_3_2
+  vars:
+    fiserv_compliance_expected_value: "TMOUT={{ rhel9cis_shell_session_timeout }}"
+  tags:
+    - fiserv
+    - patch
+    - rule_5.4.3.2
+
+  block:
+    - name: "5.4.3.2 | PATCH | Deploy TMOUT configuration | RHEL9 200"
+      ansible.builtin.template:
+        src: templates/rhel9/200/tmout.sh.j2
+        dest: /etc/profile.d/tmout.sh
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT files | RHEL9 200"
+      ansible.builtin.file:
+        path: /etc/profile.d/50-tmout.sh
+        state: absent
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT entry from /etc/profile | RHEL9 200"
+      ansible.builtin.lineinfile:
+        path: /etc/profile
+        regexp: '^\s*TMOUT=900\s*$'
+        state: absent
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT export entry from /etc/bashrc | RHEL9 200"
+      ansible.builtin.lineinfile:
+        path: /etc/bashrc
+        regexp: '^\s*TMOUT=900\s*;\s*export\s+TMOUT\s*$'
+        state: absent
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT assignment from /etc/bashrc | RHEL9 200"
+      ansible.builtin.lineinfile:
+        path: /etc/bashrc
+        regexp: '^\s*export\s+TMOUT=900\s*$'
+        state: absent

@@ -1,0 +1,564 @@
+---
+# This task file deploys the Fiserv-managed SSH baseline:
+#   - /etc/ssh/sshd_config
+#   - /etc/ssh/sshd_config.d/01-fiserv-cis-ssh.conf
+#
+# The individual evidence tasks are intentionally not implemented as
+# a loop. This allows the callback plugin to create one Splunk entry
+# tied to each individual CIS rule number.
+#
+# RHEL9 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 9 Benchmark v1.0.0
+#
+# Managed CIS v1.0.0 controls:
+#   5.2.5  Ensure SSH LogLevel is appropriate
+#   5.2.6  Ensure SSH PAM is enabled
+#   5.2.7  Ensure SSH root login is disabled
+#   5.2.8  Ensure SSH HostbasedAuthentication is disabled
+#   5.2.9  Ensure SSH PermitEmptyPasswords is disabled
+#   5.2.10 Ensure SSH PermitUserEnvironment is disabled
+#   5.2.11 Ensure SSH IgnoreRhosts is enabled
+#   5.2.12 Ensure SSH X11 forwarding is disabled
+#   5.2.13 Ensure SSH AllowTcpForwarding is disabled
+#   5.2.15 Ensure SSH warning banner is configured
+#   5.2.16 Ensure SSH MaxAuthTries is set to 4 or less
+#   5.2.17 Ensure SSH MaxStartups is configured
+#   5.2.18 Ensure SSH MaxSessions is set to 10 or less
+#   5.2.19 Ensure SSH LoginGraceTime is set to one minute or less
+#   5.2.20 Ensure SSH Idle Timeout Interval is configured
+#
+# Additional Fiserv SSH settings managed by this template:
+#   DisableForwarding
+#   GSSAPIAuthentication
+#
+# These two additional directives do not have direct standalone
+# CIS RHEL9 v1.0.0 recommendation numbers.
+
+- name: "5.2.x | PATCH | Manage Fiserv SSH baseline | RHEL9 100"
+  when: fiserv_rhel9cis_rule_5_2_sshd_template | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel9cis_rule_5_2_sshd_template
+    - level1-server
+    - level1-workstation
+    - patch
+    - sshd
+  block:
+
+    ####################################################################
+    # SSH directory and legacy-file cleanup
+    ####################################################################
+
+    - name: "5.2.x | PATCH | Ensure SSH drop-in directory exists | RHEL9 100"
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: "5.2.x | PATCH | Remove legacy PermitRootLogin override | RHEL9 100"
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/01-permitrootlogin.conf
+        state: absent
+      notify: Validate and reload sshd
+
+#    - name: "5.2.x | PATCH | Remove legacy Fiserv SSH access override"
+#      ansible.builtin.file:
+#        path: /etc/ssh/sshd_config.d/90-access.conf
+#        state: absent
+#      notify: Validate and reload sshd
+
+    ####################################################################
+    # Deploy baseline sshd_config
+    ####################################################################
+
+    - name: "5.2.x | PATCH | Deploy baseline sshd_config | RHEL9 100"
+      ansible.builtin.template:
+        src: rhel9/100/sshd_config.j2
+        dest: /etc/ssh/sshd_config
+        owner: root
+        group: root
+        mode: "0600"
+        validate: "/usr/sbin/sshd -t -f %s"
+      register: fiserv_rhel9_sshd_base_template
+      notify: Validate and reload sshd
+
+    ####################################################################
+    # Deploy authoritative SSH drop-in
+    ####################################################################
+
+    - name: "5.2.x | PATCH | Deploy Fiserv CIS SSH configuration | RHEL9 100"
+      ansible.builtin.template:
+        src: rhel9/100/01-fiserv-cis-ssh.conf.j2
+        dest: /etc/ssh/sshd_config.d/01-fiserv-cis-ssh.conf
+        owner: root
+        group: root
+        mode: "0600"
+      register: fiserv_rhel9_sshd_template
+      notify: Validate and reload sshd
+
+    # Flush here so the effective configuration gathered below
+    # reflects the newly deployed Fiserv SSH baseline.
+    - name: "5.2.x | PATCH | Apply pending SSH handlers | RHEL9 100"
+      ansible.builtin.meta: flush_handlers
+
+    ####################################################################
+    # Gather effective SSH configuration once for all evidence tasks
+    ####################################################################
+
+    - name: "5.2.x | AUDIT | Validate complete SSH server configuration | RHEL9 100"
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: "5.2.x | AUDIT | Gather effective SSH server configuration | RHEL9 100"
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -T
+      register: fiserv_rhel9_sshd_effective_config
+      changed_when: false
+
+    ####################################################################
+    # 5.2.5 - LogLevel
+    ####################################################################
+
+    - name: "5.2.5 | AUDIT | Ensure SSH LogLevel is appropriate | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          loglevel {{ rhel9cis_ssh_loglevel | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^loglevel ')
+            | list
+            | first
+            | default('loglevel not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.5
+
+    ####################################################################
+    # 5.2.6 - UsePAM
+    ####################################################################
+
+    - name: "5.2.6 | AUDIT | Ensure SSH PAM is enabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          usepam {{ rhel9cis_ssh_usepam | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^usepam ')
+            | list
+            | first
+            | default('usepam not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.6
+
+    ####################################################################
+    # 5.2.7 - PermitRootLogin
+    ####################################################################
+
+    - name: "5.2.7 | AUDIT | Ensure SSH root login is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          permitrootlogin {{ rhel9cis_ssh_permitrootlogin | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^permitrootlogin ')
+            | list
+            | first
+            | default('permitrootlogin not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.7
+        - NIST800-53R5_AC-6
+        - NIST800-53R5_IA-2
+
+    ####################################################################
+    # 5.2.8 - HostbasedAuthentication
+    ####################################################################
+
+    - name: "5.2.8 | AUDIT | Ensure SSH HostbasedAuthentication is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          hostbasedauthentication {{ rhel9cis_ssh_hostbasedauthentication | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^hostbasedauthentication ')
+            | list
+            | first
+            | default('hostbasedauthentication not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.8
+
+    ####################################################################
+    # 5.2.9 - PermitEmptyPasswords
+    ####################################################################
+
+    - name: "5.2.9 | AUDIT | Ensure SSH PermitEmptyPasswords is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          permitemptypasswords {{ rhel9cis_ssh_permitemptypasswords | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^permitemptypasswords ')
+            | list
+            | first
+            | default('permitemptypasswords not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.9
+
+    ####################################################################
+    # 5.2.10 - PermitUserEnvironment
+    ####################################################################
+
+    - name: "5.2.10 | AUDIT | Ensure SSH PermitUserEnvironment is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          permituserenvironment {{ rhel9cis_ssh_permituserenvironment | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^permituserenvironment ')
+            | list
+            | first
+            | default('permituserenvironment not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.10
+
+    ####################################################################
+    # 5.2.11 - IgnoreRhosts
+    ####################################################################
+
+    - name: "5.2.11 | AUDIT | Ensure SSH IgnoreRhosts is enabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          ignorerhosts {{ rhel9cis_ssh_ignorerhosts | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^ignorerhosts ')
+            | list
+            | first
+            | default('ignorerhosts not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.11
+
+    ####################################################################
+    # 5.2.12 - X11Forwarding
+    ####################################################################
+
+    - name: "5.2.12 | AUDIT | Ensure SSH X11 forwarding is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          x11forwarding {{ rhel9cis_ssh_x11forwarding | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^x11forwarding ')
+            | list
+            | first
+            | default('x11forwarding not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level2-server
+        - level2-workstation
+        - audit
+        - sshd
+        - rule_5.2.12
+        
+    ####################################################################
+    # 5.2.13 - AllowTcpForwarding
+    ####################################################################
+
+    - name: "5.2.13 | AUDIT | Ensure SSH AllowTcpForwarding is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          allowtcpforwarding {{ rhel9cis_ssh_allowtcpforwarding | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^allowtcpforwarding ')
+            | list
+            | first
+            | default('allowtcpforwarding not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level2-server
+        - level2-workstation
+        - audit
+        - sshd
+        - rule_5.2.13
+
+    ####################################################################
+    # 5.2.15 - Banner
+    ####################################################################
+
+    - name: "5.2.15 | AUDIT | Ensure SSH warning banner is configured | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          banner {{ rhel9cis_ssh_banner | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^banner ')
+            | list
+            | first
+            | default('banner not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.15
+
+    ####################################################################
+    # 5.2.16 - MaxAuthTries
+    ####################################################################
+
+    - name: "5.2.16 | AUDIT | Ensure SSH MaxAuthTries is set to 4 or less | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          maxauthtries {{ rhel9cis_ssh_maxauthtries }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^maxauthtries ')
+            | list
+            | first
+            | default('maxauthtries not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.16
+
+    ####################################################################
+    # 5.2.17 - MaxStartups
+    ####################################################################
+
+    - name: "5.2.17 | AUDIT | Ensure SSH MaxStartups is configured | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          maxstartups {{ rhel9cis_ssh_maxstartups }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^maxstartups ')
+            | list
+            | first
+            | default('maxstartups not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.17
+
+    ####################################################################
+    # 5.2.18 - MaxSessions
+    ####################################################################
+
+    - name: "5.2.18 | AUDIT | Ensure SSH MaxSessions is set to 10 or less | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          maxsessions {{ rhel9cis_ssh_maxsessions }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^maxsessions ')
+            | list
+            | first
+            | default('maxsessions not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.18
+
+    ####################################################################
+    # 5.2.19 - LoginGraceTime
+    ####################################################################
+
+    - name: "5.2.19 | AUDIT | Ensure SSH LoginGraceTime is one minute or less | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          logingracetime {{ rhel9cis_sshd_logingracetime }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^logingracetime ')
+            | list
+            | first
+            | default('logingracetime not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sshd
+        - rule_5.2.19
+
+    ####################################################################
+    # 5.2.20 - ClientAliveInterval / ClientAliveCountMax
+    ####################################################################
+
+    - name: "5.2.20 | AUDIT | Ensure SSH idle timeout interval is configured | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          clientaliveinterval {{ rhel9cis_sshd_clientaliveinterval }};
+          clientalivecountmax {{ rhel9cis_sshd_clientalivecountmax }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            (
+              fiserv_rhel9_sshd_effective_config.stdout_lines
+              | select('match', '^clientaliveinterval ')
+              | list
+            )
+            +
+            (
+              fiserv_rhel9_sshd_effective_config.stdout_lines
+              | select('match', '^clientalivecountmax ')
+              | list
+            )
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - level1-server
+        - level2-server
+        - level1-workstation
+        - level2-workstation
+        - audit
+        - sshd
+        - rule_5.2.20
+
+    ####################################################################
+    # Additional Fiserv SSH settings without standalone v1 CIS numbers
+    ####################################################################
+
+    - name: "FISERV SSH | AUDIT | Ensure DisableForwarding is enabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          disableforwarding {{ rhel9cis_ssh_disableforwarding | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^disableforwarding ')
+            | list
+            | first
+            | default('disableforwarding not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - audit
+        - sshd
+        - fiserv_sshd_disableforwarding
+
+    - name: "FISERV SSH | AUDIT | Ensure GSSAPIAuthentication is disabled | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          gssapiauthentication {{ rhel9cis_ssh_gssapiauthentication | string | lower }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sshd_effective_config.stdout_lines
+            | select('match', '^gssapiauthentication ')
+            | list
+            | first
+            | default('gssapiauthentication not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_2_sshd_template
+        - audit
+        - sshd
+        - fiserv_sshd_gssapiauthentication

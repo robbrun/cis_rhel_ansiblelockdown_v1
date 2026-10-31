@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+#
+# Fiserv CIS Compliance
+# RHEL10 CIS Control 5.1.6
+# Ensure SSH weak ciphers are disabled
+#
+# Disable weak SSH ciphers
+
+cipher@SSH = -3DES-CBC -AES-128-CBC -AES-192-CBC -AES-256-CBC

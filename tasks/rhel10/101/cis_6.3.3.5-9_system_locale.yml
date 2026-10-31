@@ -1,0 +1,361 @@
+---
+# This task file deploys the Fiserv-managed system-locale audit baseline.
+#
+# RHEL10 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1
+#
+# Managed controls:
+#   6.3.3.5 Record sethostname and setdomainname events
+#   6.3.3.6 Record changes to /etc/issue and /etc/issue.net
+#   6.3.3.7 Record changes to /etc/hosts and /etc/hostname
+#   6.3.3.8 Record changes to /etc/sysconfig/network and
+#           /etc/NetworkManager/system-connections/
+#   6.3.3.9 Record changes to /etc/NetworkManager
+#
+# The upstream RHEL10 CIS v1.0.1 lockdown implementation does not produce
+# the rule representation required by the installed RHEL10 OpenSCAP content.
+#
+# The path/dir controls require both b32 and b64 rules without "-S all".
+# Control 6.3.3.9 specifically requires path=/etc/NetworkManager rather
+# than dir=/etc/NetworkManager/.
+#
+# Individual AUDIT tasks are intentionally separate so the callback plugin
+# can create evidence tied to each CIS recommendation.
+#
+# Audit immutable mode:
+#   enabled 0 = audit disabled
+#   enabled 1 = audit enabled and mutable
+#   enabled 2 = audit enabled and immutable until reboot
+#
+# When audit is immutable, persistent rules are corrected but running rules
+# cannot be replaced. The task sets change_requires_reboot instead of
+# attempting to restart auditd.
+
+- name: "6.3.3.5-9 | PATCH | Manage Fiserv system-locale audit rules | RHEL10 101"
+  when: fiserv_rhel10cis_rule_6_3_3_system_locale | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel10cis_rule_6_3_3_system_locale
+    - level2-server
+    - level2-workstation
+    - patch
+    - auditd
+    - rule_6.3.3.5
+    - rule_6.3.3.6
+    - rule_6.3.3.7
+    - rule_6.3.3.8
+    - rule_6.3.3.9
+
+  block:
+
+    ####################################################################
+    # Determine current audit state
+    ####################################################################
+
+    - name: "6.3.3.5-9 | AUDIT | Gather audit subsystem status | RHEL10 101"
+      ansible.builtin.command:
+        cmd: /usr/sbin/auditctl -s
+      register: fiserv_rhel10_system_locale_audit_status
+      changed_when: false
+
+    - name: "6.3.3.5-9 | AUDIT | Determine whether audit rules are immutable | RHEL10 101"
+      ansible.builtin.set_fact:
+        fiserv_rhel10_system_locale_audit_immutable: >-
+          {{
+            (
+              fiserv_rhel10_system_locale_audit_status.stdout_lines
+              | select('match', '^enabled[[:space:]]+2$')
+              | list
+              | length
+            ) > 0
+          }}
+
+    ####################################################################
+    # Deploy corrected persistent audit rules
+    ####################################################################
+
+    - name: "6.3.3.5-9 | PATCH | Deploy Fiserv system-locale audit rules | RHEL10 101"
+      ansible.builtin.template:
+        src: rhel10/101/50-system-locale.rules.j2
+        dest: /etc/audit/rules.d/50-system-locale.rules
+        owner: root
+        group: root
+        mode: "0600"
+      register: fiserv_rhel10_system_locale_audit_template
+
+    ####################################################################
+    # Reload auditd when running configuration is mutable
+    ####################################################################
+
+    - name: "6.3.3.5-9 | PATCH | Request auditd restart | RHEL10 101"
+      when:
+        - fiserv_rhel10_system_locale_audit_template.changed
+        - not fiserv_rhel10_system_locale_audit_immutable
+      ansible.builtin.debug:
+        msg: >-
+          System-locale audit rules changed and audit is mutable.
+          The existing Restart auditd handler will now be applied.
+      changed_when: true
+      notify: Restart auditd
+
+    - name: "6.3.3.5-9 | PATCH | Apply pending auditd handler | RHEL10 101"
+      when:
+        - fiserv_rhel10_system_locale_audit_template.changed
+        - not fiserv_rhel10_system_locale_audit_immutable
+      ansible.builtin.meta: flush_handlers
+
+    ####################################################################
+    # Record reboot requirement when audit rules are immutable
+    ####################################################################
+
+    - name: "6.3.3.5-9 | PATCH | Mark reboot required for immutable audit rules | RHEL10 101"
+      when:
+        - fiserv_rhel10_system_locale_audit_template.changed
+        - fiserv_rhel10_system_locale_audit_immutable
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+    - name: "6.3.3.5-9 | AUDIT | Report immutable audit state | RHEL10 101"
+      when:
+        - fiserv_rhel10_system_locale_audit_template.changed
+        - fiserv_rhel10_system_locale_audit_immutable
+      ansible.builtin.debug:
+        msg: >-
+          The persistent system-locale audit rules were corrected, but the
+          running audit configuration is immutable. A reboot is required
+          before auditctl and OpenSCAP runtime checks reflect the new rules.
+
+    ####################################################################
+    # Gather persistent and runtime evidence
+    ####################################################################
+
+    - name: "6.3.3.5-9 | AUDIT | Gather persistent system-locale audit rules | RHEL10 101"
+      ansible.builtin.command:
+        cmd: /usr/bin/cat /etc/audit/rules.d/50-system-locale.rules
+      register: fiserv_rhel10_system_locale_audit_rules
+      changed_when: false
+
+    - name: "6.3.3.5-9 | AUDIT | Gather loaded audit rules | RHEL10 101"
+      ansible.builtin.command:
+        cmd: /usr/sbin/auditctl -l
+      register: fiserv_rhel10_system_locale_loaded_audit_rules
+      changed_when: false
+
+    ####################################################################
+    # 6.3.3.5
+    ####################################################################
+
+    - name: "6.3.3.5 | AUDIT | Record sethostname and setdomainname events | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 sethostname and setdomainname audit rules for
+          interactive users with key=system-locale
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              fiserv_rhel10_system_locale_audit_rules.stdout_lines
+              | select('search', 'sethostname,setdomainname')
+              | list
+            }}
+          loaded_rules: >-
+            {{
+              fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+              | select('search', 'sethostname,setdomainname')
+              | list
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_system_locale_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_system_locale
+        - level2-server
+        - level2-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.5
+
+    ####################################################################
+    # 6.3.3.6
+    ####################################################################
+
+    - name: "6.3.3.6 | AUDIT | Record changes to issue files | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/issue and /etc/issue.net audit rules
+          with perm=wa and key=system-locale
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              (
+                fiserv_rhel10_system_locale_audit_rules.stdout_lines
+                | select('search', 'path=/etc/issue ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_system_locale_audit_rules.stdout_lines
+                | select('search', 'path=/etc/issue.net ')
+                | list
+              )
+            }}
+          loaded_rules: >-
+            {{
+              (
+                fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/issue ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/issue.net ')
+                | list
+              )
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_system_locale_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_system_locale
+        - level2-server
+        - level2-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.6
+
+    ####################################################################
+    # 6.3.3.7
+    ####################################################################
+
+    - name: "6.3.3.7 | AUDIT | Record changes to hosts and hostname | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/hosts and /etc/hostname audit rules
+          with perm=wa and key=system-locale
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              (
+                fiserv_rhel10_system_locale_audit_rules.stdout_lines
+                | select('search', 'path=/etc/hosts ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_system_locale_audit_rules.stdout_lines
+                | select('search', 'path=/etc/hostname ')
+                | list
+              )
+            }}
+          loaded_rules: >-
+            {{
+              (
+                fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/hosts ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/hostname ')
+                | list
+              )
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_system_locale_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_system_locale
+        - level2-server
+        - level2-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.7
+
+    ####################################################################
+    # 6.3.3.8
+    ####################################################################
+
+    - name: "6.3.3.8 | AUDIT | Record changes to network configuration | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/sysconfig/network and
+          /etc/NetworkManager/system-connections/ audit rules
+          with perm=wa and key=system-locale
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              (
+                fiserv_rhel10_system_locale_audit_rules.stdout_lines
+                | select('search', 'path=/etc/sysconfig/network ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_system_locale_audit_rules.stdout_lines
+                | select('search', 'dir=/etc/NetworkManager/system-connections/')
+                | list
+              )
+            }}
+          loaded_rules: >-
+            {{
+              (
+                fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/sysconfig/network ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+                | select('search', 'dir=/etc/NetworkManager/system-connections/')
+                | list
+              )
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_system_locale_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_system_locale
+        - level2-server
+        - level2-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.8
+
+    ####################################################################
+    # 6.3.3.9
+    ####################################################################
+
+    - name: "6.3.3.9 | AUDIT | Record changes to NetworkManager | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 path=/etc/NetworkManager audit rules
+          with perm=wa and key=system-locale
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              fiserv_rhel10_system_locale_audit_rules.stdout_lines
+              | select('search', 'path=/etc/NetworkManager ')
+              | list
+            }}
+          loaded_rules: >-
+            {{
+              fiserv_rhel10_system_locale_loaded_audit_rules.stdout_lines
+              | select('search', 'path=/etc/NetworkManager ')
+              | list
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_system_locale_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_system_locale
+        - level2-server
+        - level2-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.9

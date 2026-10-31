@@ -1,0 +1,135 @@
+---
+# This task file deploys the Fiserv-managed crypto policy baseline:
+#   - /etc/crypto-policies/policies/modules/NO-WEAKMAC.pmod
+#
+# The individual evidence tasks are intentionally not implemented as
+# a loop. This allows the callback plugin to create one Splunk entry
+# tied to the individual CIS rule number.
+#
+# RHEL8 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 8 Benchmark v4.0.0
+#
+# Managed controls:
+#   1.6.3 Ensure system wide crypto policy MACs are configured
+
+- name: "1.6.3 | PATCH | Manage Fiserv crypto policy baseline | RHEL8 400"
+  when: fiserv_rhel8cis_rule_1_6_3 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_1_6_3
+    - level1-server
+    - level1-workstation
+    - patch
+    - crypto
+    - rule_1.6.3
+  block:
+
+    ####################################################################
+    # Deploy NO-WEAKMAC policy module
+    ####################################################################
+
+    - name: "1.6.3 | PATCH | Ensure crypto policy module directory exists | RHEL8 400"
+      ansible.builtin.file:
+        path: /etc/crypto-policies/policies/modules
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - crypto
+        - rule_1.6.3
+
+    - name: "1.6.3 | PATCH | Deploy NO-WEAKMAC crypto policy module | RHEL8 400"
+      ansible.builtin.template:
+        src: rhel8/400/NO-WEAKMAC.pmod.j2
+        dest: /etc/crypto-policies/policies/modules/NO-WEAKMAC.pmod
+        owner: root
+        group: root
+        mode: "0640"
+      register: fiserv_rhel8_no_weakmac_template
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - crypto
+        - rule_1.6.3
+
+    ####################################################################
+    # Apply crypto policy
+    ####################################################################
+
+    - name: "1.6.3 | AUDIT | Gather current crypto policy | RHEL8 400"
+      ansible.builtin.command:
+        cmd: update-crypto-policies --show
+      register: fiserv_rhel8_crypto_policy
+      changed_when: false
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - crypto
+        - rule_1.6.3
+
+    - name: "1.6.3 | PATCH | Apply NO-WEAKMAC crypto policy | RHEL8 400"
+      ansible.builtin.command:
+        cmd: "update-crypto-policies --set {{ fiserv_rhel8_crypto_policy.stdout }}:NO-WEAKMAC"
+      register: fiserv_rhel8_crypto_policy_update
+      changed_when: true
+      when:
+        - "'NO-WEAKMAC' not in fiserv_rhel8_crypto_policy.stdout"
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - level1-server
+        - level1-workstation
+        - patch
+        - crypto
+        - rule_1.6.3
+
+    ####################################################################
+    # Evidence collection
+    ####################################################################
+
+    - name: "1.6.3 | AUDIT | Gather active crypto policy | RHEL8 400"
+      ansible.builtin.command:
+        cmd: update-crypto-policies --show
+      register: fiserv_rhel8_active_crypto_policy
+      changed_when: false
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - crypto
+        - rule_1.6.3
+
+    - name: "1.6.3 | AUDIT | Gather effective crypto policy | RHEL8 400"
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -i
+          - ^mac
+          - /etc/crypto-policies/state/CURRENT.pol
+      register: fiserv_rhel8_crypto_policy_macs
+      changed_when: false
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - crypto
+        - rule_1.6.3
+
+    - name: "1.6.3 | AUDIT | Ensure system wide crypto policy MACs are configured | RHEL8 400"
+      vars:
+        fiserv_compliance_expected_value: >-
+          DEFAULT:NO-WEAKMAC
+      ansible.builtin.debug:
+        msg:
+          - "Active Policy: {{ fiserv_rhel8_active_crypto_policy.stdout }}"
+          - "{{ fiserv_rhel8_crypto_policy_macs.stdout_lines }}"
+      tags:
+        - fiserv
+        - fiserv_rhel8cis_rule_1_6_3
+        - level1-server
+        - level1-workstation
+        - audit
+        - crypto
+        - rule_1.6.3
+        - NIST800-53R5_SC-8

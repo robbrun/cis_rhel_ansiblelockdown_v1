@@ -1,0 +1,439 @@
+---
+###############################################################################
+# Fiserv workaround for RHEL8 firewalld Python binding issue
+#
+# RHEL8 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 8 Benchmark v4.0.0
+#
+# Managed controls:
+#   4.1.4 Ensure firewalld active zone target is configured
+#   4.1.5 Ensure firewalld loopback traffic is configured
+#   4.1.6 Ensure firewalld loopback source address traffic is configured
+#
+# Python interpreter handling:
+#   The RHEL8 python3-firewall package installs the firewalld Python bindings
+#   for the RHEL8 system Python. The bindings cannot be imported by the
+#   Python 3.9 interpreter required by the remaining CIS automation.
+#
+#   These controls therefore use firewall-cmd through ansible.builtin.command
+#   instead of ansible.posix.firewalld. This removes the dependency on the
+#   Python firewall bindings while retaining idempotent query-and-remediate
+#   behavior.
+#
+# Compliance evidence:
+#   Each control has its own final AUDIT task and
+#   fiserv_compliance_expected_value so the compliance callback can create
+#   an individual Splunk record for each CIS recommendation.
+#
+# Prerequisites:
+#   - firewalld is installed and running.
+#   - The Reload firewalld handler is available in this role.
+#   - Upstream controls 4.1.4, 4.1.5, and 4.1.6 are disabled.
+#   - The corresponding Fiserv-managed controls are enabled.
+###############################################################################
+
+###########################################################################
+# 4.1.4
+# Ensure firewalld active zone target is configured
+###########################################################################
+
+- name: "4.1.4 | AUDIT | Gather permanent firewalld zones | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_4 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_4
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.4
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --get-zones
+  register: fiserv_rhel8_firewalld_zones
+  changed_when: false
+
+- name: "4.1.4 | PATCH | Ensure firewalld active zone exists | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_4_1_4 | default(false) | bool
+    - >-
+      rhel8cis_active_firewall_zone
+      not in
+      (fiserv_rhel8_firewalld_zones.stdout.split() | list)
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_4
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - patch
+    - rule_4.1.4
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--new-zone={{ rhel8cis_active_firewall_zone }}"
+  register: fiserv_rhel8_firewalld_zone_create
+  changed_when: fiserv_rhel8_firewalld_zone_create.rc == 0
+  notify: Reload firewalld
+
+- name: "4.1.4 | AUDIT | Gather permanent active zone target | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_4 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_4
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.4
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ rhel8cis_active_firewall_zone }}"
+      - --get-target
+  register: fiserv_rhel8_firewalld_target_before
+  changed_when: false
+
+- name: "4.1.4 | PATCH | Ensure firewalld active zone target is configured | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_4_1_4 | default(false) | bool
+    - rhel8cis_disruption_high | default(false) | bool
+    - >-
+      fiserv_rhel8_firewalld_target_before.stdout
+      | trim
+      | upper
+      !=
+      rhel8cis_firewalld_target
+      | string
+      | trim
+      | upper
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_4
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - patch
+    - rule_4.1.4
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ rhel8cis_active_firewall_zone }}"
+      - "--set-target={{ rhel8cis_firewalld_target }}"
+  register: fiserv_rhel8_firewalld_target_update
+  changed_when: fiserv_rhel8_firewalld_target_update.rc == 0
+  notify: Reload firewalld
+
+- name: "4.1.4 | AUDIT | Gather configured firewalld active zone target | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_4 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_4
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.4
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ rhel8cis_active_firewall_zone }}"
+      - --get-target
+  register: fiserv_rhel8_firewalld_target
+  changed_when: false
+
+- name: "4.1.4 | AUDIT | Ensure firewalld active zone target is configured | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_4 | default(false) | bool
+  vars:
+    fiserv_compliance_expected_value: >-
+      {{ rhel8cis_firewalld_target }}
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_4
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.4
+    - NIST800-53R5_NA
+  ansible.builtin.debug:
+    msg:
+      - "Zone: {{ rhel8cis_active_firewall_zone }}"
+      - >-
+        Configured target:
+        {{ fiserv_rhel8_firewalld_target.stdout
+            | default('unknown', true)
+            | trim }}
+      - "Expected target: {{ fiserv_compliance_expected_value }}"
+      - >-
+        High disruption remediation enabled:
+        {{ rhel8cis_disruption_high | default(false) | bool }}
+
+###########################################################################
+# 4.1.5
+# Ensure firewalld loopback traffic is configured
+###########################################################################
+
+- name: "4.1.5 | AUDIT | Gather permanent loopback interface zone | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --get-zone-of-interface=lo
+  register: fiserv_rhel8_loopback_zone_before
+  changed_when: false
+  failed_when:
+    - fiserv_rhel8_loopback_zone_before.rc not in [0, 2]
+
+- name: "4.1.5 | PATCH | Ensure loopback interface is assigned to trusted zone | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+    - fiserv_rhel8_loopback_zone_before.stdout | default('', true) | trim != 'trusted'
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - patch
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --zone=trusted
+      - --change-interface=lo
+  register: fiserv_rhel8_loopback_zone_update
+  changed_when: fiserv_rhel8_loopback_zone_update.rc == 0
+  notify: Reload firewalld
+
+- name: "4.1.5 | AUDIT | Gather permanent trusted zone target | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --zone=trusted
+      - --get-target
+  register: fiserv_rhel8_trusted_target_before
+  changed_when: false
+
+- name: "4.1.5 | PATCH | Ensure trusted zone target is ACCEPT | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+    - fiserv_rhel8_trusted_target_before.stdout | trim | upper != 'ACCEPT'
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - patch
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --zone=trusted
+      - --set-target=ACCEPT
+  register: fiserv_rhel8_trusted_target_update
+  changed_when: fiserv_rhel8_trusted_target_update.rc == 0
+  notify: Reload firewalld
+
+- name: "4.1.5 | AUDIT | Gather configured loopback interface zone | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --get-zone-of-interface=lo
+  register: fiserv_rhel8_loopback_zone
+  changed_when: false
+
+- name: "4.1.5 | AUDIT | Gather configured trusted zone target | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - --zone=trusted
+      - --get-target
+  register: fiserv_rhel8_trusted_target
+  changed_when: false
+
+- name: "4.1.5 | AUDIT | Ensure firewalld loopback traffic is configured | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_5 | default(false) | bool
+  vars:
+    fiserv_compliance_expected_value: >-
+      interface=lo:trusted; target=ACCEPT
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_5
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.5
+    - NIST800-53R5_NA
+  ansible.builtin.debug:
+    msg:
+      - >-
+        Loopback interface zone:
+        {{ fiserv_rhel8_loopback_zone.stdout
+            | default('unknown', true)
+            | trim }}
+      - >-
+        Trusted zone target:
+        {{ fiserv_rhel8_trusted_target.stdout
+            | default('unknown', true)
+            | trim }}
+      - "Expected value: {{ fiserv_compliance_expected_value }}"
+
+###########################################################################
+# 4.1.6
+# Ensure firewalld loopback source address traffic is configured
+###########################################################################
+
+- name: "4.1.6 | AUDIT | Check permanent loopback rich rules | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_6 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_6
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.6
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ rhel8cis_active_firewall_zone }}"
+      - "--query-rich-rule={{ item }}"
+  loop:
+    - 'rule family="ipv4" source address="127.0.0.1" destination not address="127.0.0.1" drop'
+    - 'rule family="ipv6" source address="::1" destination not address="::1" drop'
+  register: fiserv_rhel8_loopback_rich_rule_query
+  changed_when: false
+  failed_when:
+    - fiserv_rhel8_loopback_rich_rule_query.rc not in [0, 1]
+
+- name: "4.1.6 | PATCH | Ensure permanent loopback rich rules are configured | RHEL8 400"
+  when:
+    - fiserv_rhel8cis_rule_4_1_6 | default(false) | bool
+    - fiserv_rhel8_loopback_rich_rule_query.results[fiserv_rhel8_rich_rule_index].rc == 1
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_6
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - patch
+    - rule_4.1.6
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ rhel8cis_active_firewall_zone }}"
+      - "--add-rich-rule={{ item }}"
+  loop:
+    - 'rule family="ipv4" source address="127.0.0.1" destination not address="127.0.0.1" drop'
+    - 'rule family="ipv6" source address="::1" destination not address="::1" drop'
+  loop_control:
+    index_var: fiserv_rhel8_rich_rule_index
+  register: fiserv_rhel8_loopback_rich_rule_update
+  changed_when: fiserv_rhel8_loopback_rich_rule_update.rc == 0
+  notify: Reload firewalld
+
+- name: "4.1.6 | AUDIT | Gather configured permanent rich rules | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_6 | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_6
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.6
+    - NIST800-53R5_NA
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ rhel8cis_active_firewall_zone }}"
+      - --list-rich-rules
+  register: fiserv_rhel8_firewalld_rich_rules
+  changed_when: false
+
+- name: "4.1.6 | AUDIT | Ensure firewalld loopback source address traffic is configured | RHEL8 400"
+  when: fiserv_rhel8cis_rule_4_1_6 | default(false) | bool
+  vars:
+    fiserv_compliance_expected_value: >-
+      IPv4 and IPv6 loopback source addresses must be dropped when the
+      destination is not the corresponding loopback address.
+  tags:
+    - fiserv
+    - fiserv_rhel8cis_rule_4_1_6
+    - level1-server
+    - level1-workstation
+    - firewalld
+    - audit
+    - rule_4.1.6
+    - NIST800-53R5_NA
+  ansible.builtin.debug:
+    msg:
+      - "Configured permanent rich rules:"
+      - "{{ fiserv_rhel8_firewalld_rich_rules.stdout_lines }}"
+      - "Expected value: {{ fiserv_compliance_expected_value }}"

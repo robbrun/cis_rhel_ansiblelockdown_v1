@@ -1,0 +1,156 @@
+---
+###############################################################################
+# RHEL 8 CIS Benchmark 3.0.0
+# Section 5.1.2 - Configure journald
+###############################################################################
+
+- name: "5.1.2.2 | PATCH | Ensure journald service is enabled | RHEL8 300"
+  when: fiserv_rhel8cis_rule_5_1_2_2 | bool
+  vars:
+    fiserv_compliance_expected_value: >-
+      systemd-journald.service masked=false,state=started
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - audit
+    - journald
+    - fiserv
+    - rule_5.1.2.2
+    - fiserv_rule_5.1.2.2
+    - CCI-001665
+    - NIST800-53R5_SC-24
+  ansible.builtin.systemd:
+    name: systemd-journald.service
+    masked: false
+    state: started
+    enabled: true
+
+###############################################################################
+# RHEL 8 CIS Benchmark 3.0.0
+# Section 5.1.2 - Configure journald
+#
+# These controls are implemented here because the upstream Ansible Lockdown
+# role skips the complete journald section when:
+#
+#   rhel8cis_syslog: rsyslog
+#
+# Fiserv uses both systemd-journald and rsyslog, while requiring journald
+# ForwardToSyslog to remain disabled.
+###############################################################################
+
+- name: "5.1.2.x | PATCH | Remove legacy journald drop-in files | RHEL8 300"
+  notify: Restart journald rhel8
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/journald.conf.d/forwardtosyslog.conf
+    - /etc/systemd/journald.conf.d/storage.conf
+
+###############################################################################
+# 5.1.2.5 Ensure journald is not configured to send logs to rsyslog
+###############################################################################
+
+- name: "5.1.2.5 | PATCH | Ensure journald is not configured to send logs to rsyslog | RHEL8 300"
+  when: fiserv_rhel8cis_rule_5_1_2_5 | bool
+  vars:
+    fiserv_compliance_expected_value: "ForwardToSyslog=no"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_5.1.2.5
+    - fiserv_rule_5.1.2.5
+    - NIST800-53R5_AU-2
+    - NIST800-53R5_AU-6
+    - NIST800-53R5_AU-7
+    - NIST800-53R5_AU-12
+  notify: Restart journald rhel8
+  ansible.builtin.template:
+    src: rhel8/300/etc/systemd/journald.conf.j2
+    dest: /etc/systemd/journald.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+###############################################################################
+# 5.1.2.4 Ensure journald is configured to write logfiles to persistent disk
+###############################################################################
+
+###############################################################################
+# 5.1.2.4 Ensure journald is configured to write logfiles to persistent disk
+###############################################################################
+
+# NEW
+- name: "5.1.2.4 | PATCH | Ensure persistent journal directory exists | RHEL8 300"
+  when: fiserv_rhel8cis_rule_5_1_2_4 | bool
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_5.1.2.4
+    - fiserv_rule_5.1.2.4
+  ansible.builtin.file:
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: systemd-journal
+    mode: "2755"
+
+- name: "5.1.2.4 | PATCH | Ensure journald is configured to write logfiles to persistent disk | RHEL8 300"
+  when: fiserv_rhel8cis_rule_5_1_2_4 | bool
+  vars:
+    fiserv_compliance_expected_value: "Storage=persistent"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_5.1.2.4
+    - fiserv_rule_5.1.2.4
+    - NIST800-53R5_AU-3
+    - NIST800-53R5_AU-12
+  notify: Restart journald rhel8
+  ansible.builtin.template:
+    src: rhel8/300/etc/systemd/journald.conf.j2
+    dest: /etc/systemd/journald.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+###############################################################################
+# 5.1.2.3 Ensure journald is configured to compress large log files
+###############################################################################
+
+- name: "5.1.2.3 | PATCH | Ensure journald is configured to compress large log files | RHEL8 300"
+  when: fiserv_rhel8cis_rule_5_1_2_3 | bool
+  vars:
+    fiserv_compliance_expected_value: "Compress=yes"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_5.1.2.3
+    - fiserv_rule_5.1.2.3
+    - NIST800-53R5_AU-4
+  notify: Restart journald rhel8
+  ansible.builtin.template:
+    src: rhel8/300/etc/systemd/journald.conf.j2
+    dest: /etc/systemd/journald.conf
+    owner: root
+    group: root
+    mode: "0644"

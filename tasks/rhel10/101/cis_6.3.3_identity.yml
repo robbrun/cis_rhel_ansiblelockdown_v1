@@ -1,0 +1,378 @@
+---
+# This task file deploys the Fiserv-managed identity audit baseline.
+#
+# RHEL10 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1
+#
+# Managed controls:
+#   6.3.3.12 Record Events that Modify User/Group Information - /etc/group
+#   6.3.3.13 Record Events that Modify User/Group Information - /etc/passwd
+#   6.3.3.14 Record Events that Modify User/Group Information - /etc/gshadow
+#   6.3.3.15 Record Events that Modify User/Group Information - /etc/security/opasswd
+#   6.3.3.16 Record Events that Modify User/Group Information - /etc/nsswitch.conf
+#   6.3.3.17 Record Events that Modify User/Group Information - /etc/pam.conf
+#
+# The upstream RHEL10 CIS v1.0.1 lockdown templates insert "-S all"
+# between the architecture and path/dir filters. The RHEL10 OpenSCAP
+# OVAL checks expect the architecture filter to be followed directly
+# by the path/dir filter.
+#
+# This patch deploys both b32 and b64 rules in the representation
+# required by the installed RHEL10 CIS v1.0.1 OpenSCAP content.
+#
+# Individual AUDIT tasks are intentionally separate so the callback
+# plugin can create evidence tied to each CIS recommendation.
+#
+# Audit immutable mode:
+#   enabled 0 = audit disabled
+#   enabled 1 = audit enabled and mutable
+#   enabled 2 = audit enabled and immutable until reboot
+#
+# When audit is immutable, the persistent rules are corrected but the
+# running rules cannot be replaced. The task sets change_requires_reboot
+# instead of attempting to restart auditd.
+
+- name: "6.3.3.12-17 | PATCH | Manage Fiserv identity audit rules | RHEL10 101"
+  when: fiserv_rhel10cis_rule_6_3_3_identity | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel10cis_rule_6_3_3_identity
+    - level1-server
+    - level1-workstation
+    - patch
+    - auditd
+    - rule_6.3.3.12
+    - rule_6.3.3.13
+    - rule_6.3.3.14
+    - rule_6.3.3.15
+    - rule_6.3.3.16
+    - rule_6.3.3.17
+
+  block:
+
+    ####################################################################
+    # Determine current audit state
+    ####################################################################
+
+    - name: "6.3.3.12-17 | AUDIT | Gather audit subsystem status | RHEL10 101"
+      ansible.builtin.command:
+        cmd: /usr/sbin/auditctl -s
+      register: fiserv_rhel10_identity_audit_status
+      changed_when: false
+
+    - name: "6.3.3.12-17 | AUDIT | Determine whether audit rules are immutable | RHEL10 101"
+      ansible.builtin.set_fact:
+        fiserv_rhel10_identity_audit_immutable: >-
+          {{
+            (
+              fiserv_rhel10_identity_audit_status.stdout_lines
+              | select('match', '^enabled[[:space:]]+2$')
+              | list
+              | length
+            ) > 0
+          }}
+
+    ####################################################################
+    # Deploy corrected persistent audit rules
+    ####################################################################
+
+    - name: "6.3.3.12-17 | PATCH | Deploy Fiserv identity audit rules | RHEL10 101"
+      ansible.builtin.template:
+        src: rhel10/101/50-identity.rules.j2
+        dest: /etc/audit/rules.d/50-identity.rules
+        owner: root
+        group: root
+        mode: "0600"
+      register: fiserv_rhel10_identity_audit_template
+
+    ####################################################################
+    # Reload auditd when the running configuration is mutable
+    ####################################################################
+
+    - name: "6.3.3.12-17 | PATCH | Request auditd restart | RHEL10 101"
+      when:
+        - fiserv_rhel10_identity_audit_template.changed
+        - not fiserv_rhel10_identity_audit_immutable
+      ansible.builtin.debug:
+        msg: >-
+          Identity audit rules changed and audit is mutable.
+          The existing Restart auditd handler will now be applied.
+      changed_when: true
+      notify: Restart auditd
+
+    - name: "6.3.3.12-17 | PATCH | Apply pending auditd handler | RHEL10 101"
+      when:
+        - fiserv_rhel10_identity_audit_template.changed
+        - not fiserv_rhel10_identity_audit_immutable
+      ansible.builtin.meta: flush_handlers
+
+    ####################################################################
+    # Record reboot requirement when audit rules are immutable
+    ####################################################################
+
+    - name: "6.3.3.12-17 | PATCH | Mark reboot required for immutable audit rules | RHEL10 101"
+      when:
+        - fiserv_rhel10_identity_audit_template.changed
+        - fiserv_rhel10_identity_audit_immutable
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+    - name: "6.3.3.12-17 | AUDIT | Report immutable audit state | RHEL10 101"
+      when:
+        - fiserv_rhel10_identity_audit_template.changed
+        - fiserv_rhel10_identity_audit_immutable
+      ansible.builtin.debug:
+        msg: >-
+          The persistent identity audit rules were corrected, but the
+          running audit configuration is immutable. A reboot is required
+          before auditctl and OpenSCAP runtime checks reflect the new rules.
+
+    ####################################################################
+    # Gather persistent and runtime evidence
+    ####################################################################
+
+    - name: "6.3.3.12-17 | AUDIT | Gather persistent identity audit rules | RHEL10 101"
+      ansible.builtin.command:
+        cmd: /usr/bin/cat /etc/audit/rules.d/50-identity.rules
+      register: fiserv_rhel10_identity_audit_rules
+      changed_when: false
+
+    - name: "6.3.3.12-17 | AUDIT | Gather loaded audit rules | RHEL10 101"
+      ansible.builtin.command:
+        cmd: /usr/sbin/auditctl -l
+      register: fiserv_rhel10_loaded_audit_rules
+      changed_when: false
+
+    ####################################################################
+    # 6.3.3.12
+    ####################################################################
+
+    - name: "6.3.3.12 | AUDIT | Record changes to /etc/group | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/group audit rules with perm=wa and key=identity
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              fiserv_rhel10_identity_audit_rules.stdout_lines
+              | select('search', 'path=/etc/group ')
+              | list
+            }}
+          loaded_rules: >-
+            {{
+              fiserv_rhel10_loaded_audit_rules.stdout_lines
+              | select('search', 'path=/etc/group ')
+              | list
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_identity_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_identity
+        - level1-server
+        - level1-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.12
+
+    ####################################################################
+    # 6.3.3.13
+    ####################################################################
+
+    - name: "6.3.3.13 | AUDIT | Record changes to /etc/passwd | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/passwd audit rules with perm=wa and key=identity
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              fiserv_rhel10_identity_audit_rules.stdout_lines
+              | select('search', 'path=/etc/passwd ')
+              | list
+            }}
+          loaded_rules: >-
+            {{
+              fiserv_rhel10_loaded_audit_rules.stdout_lines
+              | select('search', 'path=/etc/passwd ')
+              | list
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_identity_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_identity
+        - level1-server
+        - level1-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.13
+
+    ####################################################################
+    # 6.3.3.14
+    ####################################################################
+
+    - name: "6.3.3.14 | AUDIT | Record changes to gshadow and shadow | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/gshadow and /etc/shadow audit rules
+          with perm=wa and key=identity
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              (
+                fiserv_rhel10_identity_audit_rules.stdout_lines
+                | select('search', 'path=/etc/gshadow ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_identity_audit_rules.stdout_lines
+                | select('search', 'path=/etc/shadow ')
+                | list
+              )
+            }}
+          loaded_rules: >-
+            {{
+              (
+                fiserv_rhel10_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/gshadow ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/shadow ')
+                | list
+              )
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_identity_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_identity
+        - level1-server
+        - level1-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.14
+
+    ####################################################################
+    # 6.3.3.15
+    ####################################################################
+
+    - name: "6.3.3.15 | AUDIT | Record changes to /etc/security/opasswd | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/security/opasswd audit rules
+          with perm=wa and key=identity
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              fiserv_rhel10_identity_audit_rules.stdout_lines
+              | select('search', 'path=/etc/security/opasswd ')
+              | list
+            }}
+          loaded_rules: >-
+            {{
+              fiserv_rhel10_loaded_audit_rules.stdout_lines
+              | select('search', 'path=/etc/security/opasswd ')
+              | list
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_identity_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_identity
+        - level1-server
+        - level1-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.15
+
+    ####################################################################
+    # 6.3.3.16
+    ####################################################################
+
+    - name: "6.3.3.16 | AUDIT | Record changes to /etc/nsswitch.conf | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/nsswitch.conf audit rules
+          with perm=wa and key=identity
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              fiserv_rhel10_identity_audit_rules.stdout_lines
+              | select('search', 'path=/etc/nsswitch.conf ')
+              | list
+            }}
+          loaded_rules: >-
+            {{
+              fiserv_rhel10_loaded_audit_rules.stdout_lines
+              | select('search', 'path=/etc/nsswitch.conf ')
+              | list
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_identity_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_identity
+        - level1-server
+        - level1-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.16
+
+    ####################################################################
+    # 6.3.3.17
+    ####################################################################
+
+    - name: "6.3.3.17 | AUDIT | Record changes to PAM configuration | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          b32 and b64 /etc/pam.conf and /etc/pam.d audit rules
+          with perm=wa and key=identity
+      ansible.builtin.debug:
+        msg:
+          persistent_rules: >-
+            {{
+              (
+                fiserv_rhel10_identity_audit_rules.stdout_lines
+                | select('search', 'path=/etc/pam.conf ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_identity_audit_rules.stdout_lines
+                | select('search', 'dir=/etc/pam.d ')
+                | list
+              )
+            }}
+          loaded_rules: >-
+            {{
+              (
+                fiserv_rhel10_loaded_audit_rules.stdout_lines
+                | select('search', 'path=/etc/pam.conf ')
+                | list
+              )
+              +
+              (
+                fiserv_rhel10_loaded_audit_rules.stdout_lines
+                | select('search', 'dir=/etc/pam.d ')
+                | list
+              )
+            }}
+          runtime_update_requires_reboot: >-
+            {{ fiserv_rhel10_identity_audit_immutable | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_6_3_3_identity
+        - level1-server
+        - level1-workstation
+        - audit
+        - auditd
+        - rule_6.3.3.17

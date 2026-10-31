@@ -1,0 +1,38 @@
+# {{ ansible_managed }}
+# Fiserv CIS SSH Hardening Configuration
+#
+# Purpose:
+#   Enforce Fiserv CIS SSH configuration through a dedicated drop-in.
+#
+# Ordering:
+#   This file is intentionally numbered 01 so Fiserv-managed
+#   SSH directives are processed before other SSH drop-ins.
+#
+#   SSH configuration may use the first occurrence of a directive,
+#   therefore Fiserv-managed settings are centralized in this file
+#   to provide a consistent baseline.
+#
+# Important:
+#   SSH directives managed by this file should not be duplicated in
+#   /etc/ssh/sshd_config or other files under /etc/ssh/sshd_config.d/.
+#
+# Do not edit manually.
+
+Banner {{ rhel8cis_ssh_banner }}
+ClientAliveInterval {{ rhel8cis_sshd_clientaliveinterval }}
+ClientAliveCountMax {{ rhel8cis_sshd_clientalivecountmax }}
+AllowTcpForwarding {{ rhel8cis_ssh_allowtcpforwarding | string | lower }}
+DisableForwarding {{ rhel8cis_ssh_disableforwarding | string | lower }}
+GSSAPIAuthentication {{ rhel8cis_ssh_gssapiauthentication | string | lower }}
+HostbasedAuthentication {{ rhel8cis_ssh_hostbasedauthentication | string | lower }}
+IgnoreRhosts {{ rhel8cis_ssh_ignorerhosts | string | lower }}
+LoginGraceTime {{ rhel8cis_sshd_logingracetime }}
+LogLevel {{ rhel8cis_ssh_loglevel }}
+MaxAuthTries {{ rhel8cis_ssh_maxauthtries }}
+MaxStartups {{ rhel8cis_ssh_maxstartups }}
+MaxSessions {{ rhel8cis_ssh_maxsessions }}
+PermitEmptyPasswords {{ rhel8cis_ssh_permitemptypasswords }}
+PermitRootLogin {{ rhel8cis_ssh_permitrootlogin }}
+PermitUserEnvironment {{ rhel8cis_ssh_permituserenvironment }}
+UsePAM {{ rhel8cis_ssh_usepam }}
+X11Forwarding {{ rhel8cis_ssh_x11forwarding | string | lower }}

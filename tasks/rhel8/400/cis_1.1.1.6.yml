@@ -1,0 +1,28 @@
+---
+- name: "1.1.1.6 | PATCH | Ensure overlay kernel module is not available | RHEL8 400"
+  when: fiserv_rhel8cis_rule_1_1_1_6
+  vars:
+    fiserv_compliance_expected_value: |
+      install overlay /bin/false
+      blacklist overlay
+      install overlayfs /bin/false
+      blacklist overlayfs
+  tags:
+    - fiserv
+    - patch
+    - rule_1.1.1.6
+
+  block:
+    - name: "1.1.1.6 | PATCH | Deploy overlay module configuration | RHEL8 400"
+      ansible.builtin.template:
+        src: rhel8/400/60-overlay.conf.j2
+        dest: /etc/modprobe.d/60-overlay.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "1.1.1.6 | PATCH | Ensure overlay module is unloaded | RHEL8 400"
+      when: not system_is_container
+      community.general.modprobe:
+        name: overlay
+        state: absent

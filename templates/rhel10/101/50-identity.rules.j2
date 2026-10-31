@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+#
+# Fiserv CIS Compliance
+# RHEL10 CIS controls 6.3.3.12 through 6.3.3.17
+# Monitor changes to user, group, password, NSS, and PAM configuration
+
+{% for arch in ['b32', 'b64'] %}
+-a always,exit -F arch={{ arch }} -F path=/etc/group -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F path=/etc/passwd -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F path=/etc/gshadow -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F path=/etc/shadow -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F path=/etc/security/opasswd -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F path=/etc/nsswitch.conf -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F path=/etc/pam.conf -F perm=wa -F key=identity
+-a always,exit -F arch={{ arch }} -F dir=/etc/pam.d/ -F perm=wa -F key=identity
+{% endfor %}

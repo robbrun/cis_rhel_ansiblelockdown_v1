@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+#
+# systemd-journald configuration managed by Ansible.
+# Do not edit manually.
+#
+
+[Journal]
+Storage={{ rhel8cis_journald_storage }}
+Compress={{ rhel8cis_journald_compress }}
+ForwardToSyslog={{ rhel8cis_journald_forwardtosyslog }}

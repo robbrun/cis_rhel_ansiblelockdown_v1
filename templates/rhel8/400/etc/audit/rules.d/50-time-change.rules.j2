@@ -1,0 +1,12 @@
+{% if fiserv_rhel8cis_rule_6_3_3_4 %}
+
+# {{ ansible_managed }}
+# CIS 6.3.3.4
+# Custom implementation to satisfy Tanium validation
+# for clock_settime auditing.
+
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change
+-a always,exit -F arch=b32 -S adjtimex,settimeofday,clock_settime -k time-change
+-w /etc/localtime -p wa -k time-change
+
+{% endif %}

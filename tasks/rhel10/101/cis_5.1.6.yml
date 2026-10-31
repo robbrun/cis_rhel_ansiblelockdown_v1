@@ -1,0 +1,19 @@
+---
+- name: "5.1.6 | PATCH | Ensure SSH weak ciphers are disabled | RHEL10 101"
+  when: fiserv_rhel10cis_rule_5_1_6
+  vars:
+    fiserv_compliance_expected_value: >-
+      cipher@SSH = -3DES-CBC -AES-128-CBC -AES-192-CBC -AES-256-CBC
+  tags:
+    - fiserv
+    - patch
+    - rule_5.1.6
+
+  block:
+    - name: "5.1.6 | PATCH | Deploy NO-SSHWEAKCIPHERS crypto policy module | RHEL10 101"
+      ansible.builtin.template:
+        src: rhel10/101/NO-SSHWEAKCIPHERS.pmod.j2
+        dest: /etc/crypto-policies/policies/modules/NO-SSHWEAKCIPHERS.pmod
+        owner: root
+        group: root
+        mode: "0640"

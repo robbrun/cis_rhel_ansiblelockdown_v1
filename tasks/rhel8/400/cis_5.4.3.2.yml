@@ -1,0 +1,41 @@
+---
+- name: "5.4.3.2 | PATCH | Ensure TMOUT is configured | RHEL8 400"
+  when: fiserv_rhel8cis_rule_5_4_3_2
+  vars:
+    fiserv_compliance_expected_value: "TMOUT={{ rhel8cis_shell_session_timeout }}"
+  tags:
+    - fiserv
+    - patch
+    - rule_5.4.3.2
+
+  block:
+    - name: "5.4.3.2 | PATCH | Deploy TMOUT configuration | RHEL8 400"
+      ansible.builtin.template:
+        src: rhel8/400/tmout.sh.j2
+        dest: /etc/profile.d/tmout.sh
+        owner: root
+        group: root
+        mode: "0644"
+
+    # TMOUT is managed exclusively through
+    # /etc/profile.d/tmout.sh. Remove legacy
+    # definitions from previous CIS/Fiserv
+    # implementations to prevent:
+    # -bash: TMOUT: readonly variable
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT files | RHEL8 400"
+      ansible.builtin.file:
+        path: /etc/profile.d/50-tmout.sh
+        state: absent
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT from /etc/profile | RHEL8 400"
+      ansible.builtin.lineinfile:
+        path: /etc/profile
+        regexp: '^\s*(export\s+)?TMOUT='
+        state: absent
+
+    - name: "5.4.3.2 | PATCH | Remove legacy TMOUT from /etc/bashrc | RHEL8 400"
+      ansible.builtin.lineinfile:
+        path: /etc/bashrc
+        regexp: '^\s*(export\s+)?TMOUT='
+        state: absent

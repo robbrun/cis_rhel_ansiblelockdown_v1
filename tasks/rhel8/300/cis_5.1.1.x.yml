@@ -1,0 +1,16 @@
+- name: "5.1.1.5 | PATCH | Ensure logging is configured | RHEL8 300"
+  ansible.builtin.template:
+    src: rhel8/300/60-fiserv-cis.conf.j2
+    dest: /etc/rsyslog.d/60-fiserv-cis.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    fiserv_compliance_expected_value: "/etc/rsyslog.d/60-fiserv-cis.conf"
+  notify: Restart rsyslog
+  when:
+    - fiserv_rhel8cis_rule_5_1_1_5 | bool
+  tags:
+    - level1-server
+    - patch
+    - rule_5.1.1.5

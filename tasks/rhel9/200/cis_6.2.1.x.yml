@@ -1,0 +1,27 @@
+---
+###############################################################################
+# RHEL 9 CIS Benchmark 2.0.0
+# Section 6.2.1 - Configure systemd-journald service
+###############################################################################
+
+- name: "6.2.1.1 | PATCH | Ensure journald service is active | RHEL9 200"
+  when: fiserv_rhel9cis_rule_6_2_1_1 | bool
+  vars:
+    fiserv_compliance_expected_value: >-
+      systemd-journald.service masked=false,state=started
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - audit
+    - journald
+    - fiserv
+    - rule_6.2.1.1
+    - fiserv_rule_6.2.1.1
+    - CCI-001665
+    - NIST800-53R5_SC-24
+  ansible.builtin.systemd:
+    name: systemd-journald.service
+    masked: false
+    state: started
+    enabled: true

@@ -1,0 +1,156 @@
+---
+###############################################################################
+# RHEL 8 CIS Benchmark 4.0.0
+# Section 6.2.1 - Configure systemd-journald service
+###############################################################################
+
+- name: "6.2.1.1.1 | PATCH | Ensure journald service is active | RHEL8 400"
+  when: fiserv_rhel8cis_rule_6_2_1_1_1 | bool
+  vars:
+    fiserv_compliance_expected_value: >-
+      systemd-journald.service masked=false,state=started
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - audit
+    - journald
+    - fiserv
+    - rule_6.2.1.1.1
+    - fiserv_rule_6.2.1.1.1
+    - CCI-001665
+    - NIST800-53R5_SC-24
+  ansible.builtin.systemd:
+    name: systemd-journald.service
+    masked: false
+    state: started
+    enabled: true
+
+###############################################################################
+# RHEL 8 CIS Benchmark 4.0.0
+# Section 6.2.2 - Configure journald
+#
+# These controls are implemented here because the upstream Ansible Lockdown
+# role skips the complete journald section when:
+#
+#   rhel8cis_syslog: rsyslog
+#
+# Fiserv uses both systemd-journald and rsyslog, while requiring journald
+# ForwardToSyslog to remain disabled.
+###############################################################################
+
+- name: "6.2.1.1.x | PATCH | Remove legacy journald drop-in files | RHEL8 400"
+  notify: Restart journald rhel8
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/journald.conf.d/forwardtosyslog.conf
+    - /etc/systemd/journald.conf.d/storage.conf
+
+###############################################################################
+# 6.2.1.1.4 Ensure journald ForwardToSyslog is disabled
+###############################################################################
+
+- name: "6.2.1.1.4 | PATCH | Ensure journald ForwardToSyslog is disabled | RHEL8 400"
+  when: fiserv_rhel8cis_rule_6_2_1_1_4 | bool
+  vars:
+    fiserv_compliance_expected_value: "ForwardToSyslog=no"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_6.2.1.1.4
+    - fiserv_rule_6.2.1.1.4
+    - NIST800-53R5_AU-2
+    - NIST800-53R5_AU-6
+    - NIST800-53R5_AU-7
+    - NIST800-53R5_AU-12
+  notify: Restart journald rhel8
+  ansible.builtin.template:
+    src: rhel8/400/etc/systemd/journald.conf.j2
+    dest: /etc/systemd/journald.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+###############################################################################
+# 6.2.1.1.5 Ensure journald Storage is configured
+###############################################################################
+
+###############################################################################
+# 6.2.1.1.5 Ensure journald Storage is configured
+###############################################################################
+
+# NEW
+- name: "6.2.1.1.5 | PATCH | Ensure persistent journal directory exists | RHEL8 400"
+  when: fiserv_rhel8cis_rule_6_2_1_1_5 | bool
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_6.2.1.1.5
+    - fiserv_rule_6.2.1.1.5
+  ansible.builtin.file:
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: systemd-journal
+    mode: "2755"
+
+- name: "6.2.1.1.5 | PATCH | Ensure journald Storage is configured | RHEL8 400"
+  when: fiserv_rhel8cis_rule_6_2_1_1_5 | bool
+  vars:
+    fiserv_compliance_expected_value: "Storage=persistent"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_6.2.1.1.5
+    - fiserv_rule_6.2.1.1.5
+    - NIST800-53R5_AU-3
+    - NIST800-53R5_AU-12
+  notify: Restart journald rhel8
+  ansible.builtin.template:
+    src: rhel8/400/etc/systemd/journald.conf.j2
+    dest: /etc/systemd/journald.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+###############################################################################
+# 6.2.1.1.6 Ensure journald Compress is configured
+###############################################################################
+
+- name: "6.2.1.1.6 | PATCH | Ensure journald Compress is configured | RHEL8 400"
+  when: fiserv_rhel8cis_rule_6_2_1_1_6 | bool
+  vars:
+    fiserv_compliance_expected_value: "Compress=yes"
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - journald
+    - fiserv
+    - rule_6.2.1.1.6
+    - fiserv_rule_6.2.1.1.6
+    - NIST800-53R5_AU-4
+  notify: Restart journald rhel8
+  ansible.builtin.template:
+    src: rhel8/400/etc/systemd/journald.conf.j2
+    dest: /etc/systemd/journald.conf
+    owner: root
+    group: root
+    mode: "0644"

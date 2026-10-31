@@ -1,0 +1,228 @@
+---
+# This task file deploys the Fiserv-managed sudo baseline:
+#   - /etc/sudoers
+#   - /etc/sudoers.d/50-fiserv-access
+#   - /etc/sudoers.d/99-fiserv-cis-sudo
+#
+# The individual evidence tasks are intentionally not implemented as
+# a loop. This allows the callback plugin to create one Splunk entry
+# tied to each individual CIS rule number.
+#
+# RHEL9 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 9 Benchmark v1.0.0
+#
+# Managed controls:
+#   5.3.2 Ensure sudo commands use pty
+#   5.3.3 Ensure sudo log file exists
+#   5.3.6 Ensure sudo authentication timeout is configured correctly
+
+- name: "5.3.x | PATCH | Manage Fiserv sudo baseline | RHEL9 100"
+  when: fiserv_rhel9cis_rule_5_3_sudoers_template | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel9cis_rule_5_3_sudoers_template
+    - level1-server
+    - level1-workstation
+    - patch
+    - sudo
+  block:
+
+    ####################################################################
+    # Sudoers directory
+    ####################################################################
+
+    - name: "5.3.x | PATCH | Ensure sudoers drop-in directory exists | RHEL9 100"
+      ansible.builtin.file:
+        path: /etc/sudoers.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    ####################################################################
+    # IMPORTANT:
+    #
+    # Deploy sudoers.d files BEFORE /etc/sudoers.
+    #
+    # The access definitions in:
+    #
+    #   /etc/sudoers.d/50-fiserv-access
+    #
+    # must exist before the baseline sudoers file is rendered.
+    #
+    # This prevents temporary loss of NOPASSWD access for:
+    #
+    #   %ansible
+    #   %ca_logon
+    #   %ca_recon
+    #   %bmc-unix-linux
+    #   %svc-bmc-linux
+    #   %svc-mfoo
+    #
+    # during playbook execution.
+    ####################################################################
+
+    ####################################################################
+    # Deploy access authorization FIRST
+    ####################################################################
+
+    - name: "5.3.x | PATCH | Deploy Fiserv sudo access authorization | RHEL9 100"
+      ansible.builtin.template:
+        src: rhel9/100/50-fiserv-access.j2
+        dest: /etc/sudoers.d/50-fiserv-access
+        owner: root
+        group: root
+        mode: "0440"
+        backup: true
+        validate: "/usr/sbin/visudo -cf %s"
+      register: fiserv_rhel9_sudo_access_template
+
+    ####################################################################
+    # Deploy CIS sudo policy SECOND
+    ####################################################################
+
+    - name: "5.3.x | PATCH | Deploy Fiserv CIS sudo policy | RHEL9 100"
+      ansible.builtin.template:
+        src: rhel9/100/99-fiserv-cis-sudo.j2
+        dest: /etc/sudoers.d/99-fiserv-cis-sudo
+        owner: root
+        group: root
+        mode: "0440"
+        backup: true
+        validate: "/usr/sbin/visudo -cf %s"
+      register: fiserv_rhel9_sudo_cis_template
+
+    ####################################################################
+    # Deploy baseline sudoers LAST
+    ####################################################################
+
+    - name: "5.3.x | PATCH | Deploy baseline sudoers | RHEL9 100"
+      ansible.builtin.template:
+        src: rhel9/100/etc_sudoers.j2
+        dest: /etc/sudoers
+        owner: root
+        group: root
+        mode: "0440"
+        backup: true
+        validate: "/usr/sbin/visudo -cf %s"
+      register: fiserv_rhel9_sudoers_base_template
+
+    ####################################################################
+    # Normalize sudoers.d permissions before validation
+    ####################################################################
+
+    - name: "5.3.x | PATCH | Discover sudoers.d drop-in files | RHEL9 100"
+      ansible.builtin.find:
+        paths: /etc/sudoers.d
+        file_type: file
+        patterns: "*"
+        recurse: false
+      register: sudoers_d_files
+
+    - name: "5.3.x | PATCH | Secure sudoers.d drop-in files | RHEL9 100"
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: "0440"
+      loop: "{{ sudoers_d_files.files }}"
+
+    ####################################################################
+    # Validate final merged configuration
+    ####################################################################
+
+    - name: "5.3.x | AUDIT | Validate complete sudo configuration | RHEL9 100"
+      ansible.builtin.command:
+        cmd: /usr/sbin/visudo -c
+      changed_when: false
+
+    ####################################################################
+    # Gather effective sudo configuration once
+    ####################################################################
+
+    - name: "5.3.x | AUDIT | Gather effective sudo configuration | RHEL9 100"
+      ansible.builtin.shell: |
+        grep -Rh "^[[:space:]]*Defaults" \
+        /etc/sudoers /etc/sudoers.d/* 2>/dev/null
+      register: fiserv_rhel9_sudo_effective_config
+      changed_when: false
+
+    ####################################################################
+    # 5.3.2
+    ####################################################################
+
+    - name: "5.3.2 | AUDIT | Ensure sudo commands use pty | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: "Defaults use_pty"
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sudo_effective_config.stdout_lines
+            | select('search', 'use_pty')
+            | list
+            | first
+            | default('Defaults use_pty not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_3_sudoers_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sudo
+        - rule_5.3.2
+        - NIST800-53R5_AC-6
+
+    ####################################################################
+    # 5.3.3
+    ####################################################################
+
+    - name: "5.3.3 | AUDIT | Ensure sudo log file exists | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          Defaults logfile="{{ rhel9cis_sudolog_location }}"
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sudo_effective_config.stdout_lines
+            | select('search', 'logfile=')
+            | list
+            | first
+            | default('Defaults logfile not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_3_sudoers_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sudo
+        - rule_5.3.3
+        - NIST800-53R5_AU-3
+        - NIST800-53R5_AU-12
+
+    ####################################################################
+    # 5.3.6
+    ####################################################################
+
+    - name: "5.3.6 | AUDIT | Ensure sudo authentication timeout is configured correctly | RHEL9 100"
+      vars:
+        fiserv_compliance_expected_value: >-
+          Defaults timestamp_timeout={{ rhel9cis_sudo_timestamp_timeout }}
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            fiserv_rhel9_sudo_effective_config.stdout_lines
+            | select('search', 'timestamp_timeout=')
+            | list
+            | first
+            | default('Defaults timestamp_timeout not found')
+          }}
+      tags:
+        - fiserv
+        - fiserv_rhel9cis_rule_5_3_sudoers_template
+        - level1-server
+        - level1-workstation
+        - audit
+        - sudo
+        - rule_5.3.6

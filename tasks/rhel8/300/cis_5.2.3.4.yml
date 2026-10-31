@@ -1,0 +1,33 @@
+---
+###############################################################################
+# RHEL 8 CIS Benchmark 3.0.0
+# Section 5.2.3.4 - Ensure events that modify date and time information
+# are collected
+###############################################################################
+
+- name: "5.2.3.4 | PATCH | Ensure events that modify date and time information are collected | RHEL8 300"
+  when: fiserv_rhel8cis_rule_5_2_3_4 | bool
+  vars:
+    fiserv_compliance_expected_value: "clock_settime included in b32 and b64 time-change audit rules"
+  tags:
+    - level2-server
+    - patch
+    - audit
+    - auditd
+    - fiserv
+    - rule_5.2.3.4
+    - fiserv_rule_5.2.3.4
+    - CIS-20CCv7.0-5-5
+    - CIS-20CCv8.0-8-5
+  notify: Restart auditd
+  block:
+
+    - name: "5.2.3.4 | PATCH | Ensure events that modify date and time information are collected | Add custom time-change rule file | RHEL8 300"
+      vars:
+        fiserv_compliance_expected_value: "clock_settime included in b32 and b64 time-change audit rules"
+      ansible.builtin.template:
+        src: rhel8/300/etc/audit/rules.d/50-time-change.rules.j2
+        dest: /etc/audit/rules.d/50-time-change.rules
+        owner: root
+        group: root
+        mode: "0640"
