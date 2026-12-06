@@ -1,0 +1,179 @@
+---
+# Supplemental Fiserv remediation for CIS 5.4.3.3.
+#
+# RHEL10 CIS Benchmark version:
+#   CIS Red Hat Enterprise Linux 10 Benchmark v1.0.1
+#
+# Upstream CIS Ansible Lockdown remains responsible for:
+#   - /etc/login.defs
+#   - /etc/profile.d/60_default_umask.sh
+#
+# This supplemental task manages only the RHEL /etc/bashrc fallback:
+#
+#   [ `umask` -eq 0 ] && umask 022
+#
+# OpenSCAP evaluates that value independently and requires 027 or a
+# more restrictive umask.
+#
+# This task does not insert a new line or manage the complete file.
+# It only replaces the known RHEL fallback value when necessary.
+#
+# DO NOT disable:
+#   rhel10cis_rule_5_4_3_3
+#
+# The upstream rule and this supplemental Fiserv rule are both required.
+
+- name: "5.4.3.3 | FISERV | Manage supplemental /etc/bashrc umask | RHEL10 101"
+  when:
+    - fiserv_rhel10cis_rule_5_4_3_3_bashrc | default(false) | bool
+  tags:
+    - fiserv
+    - fiserv_rhel10cis_rule_5_4_3_3_bashrc
+    - level1-server
+    - level1-workstation
+    - patch
+    - umask
+    - rule_5.4.3.3
+
+  block:
+
+    ####################################################################
+    # Inspect current /etc/bashrc configuration
+    ####################################################################
+
+    - name: "5.4.3.3 | AUDIT | Check whether /etc/bashrc exists | RHEL10 101"
+      ansible.builtin.stat:
+        path: /etc/bashrc
+      register: fiserv_rhel10_5433_bashrc_stat
+
+    - name: "5.4.3.3 | AUDIT | Read current /etc/bashrc configuration | RHEL10 101"
+      when: fiserv_rhel10_5433_bashrc_stat.stat.exists
+      ansible.builtin.slurp:
+        src: /etc/bashrc
+      register: fiserv_rhel10_5433_bashrc_before
+
+    - name: "5.4.3.3 | AUDIT | Determine current /etc/bashrc umask state | RHEL10 101"
+      ansible.builtin.set_fact:
+        fiserv_rhel10_5433_bashrc_legacy_umask_present: >-
+          {{
+            (
+              fiserv_rhel10_5433_bashrc_before.content
+              | b64decode
+              | regex_search(
+                  '(?m)^[ \t]*\[[ \t]*`umask`[ \t]*-eq[ \t]*0[ \t]*\][ \t]*&&[ \t]*umask[ \t]+0*22[ \t]*$'
+                )
+            ) != none
+          }}
+
+        fiserv_rhel10_5433_bashrc_compliant_umask_present: >-
+          {{
+            (
+              fiserv_rhel10_5433_bashrc_before.content
+              | b64decode
+              | regex_search(
+                  '(?m)^[ \t]*\[[ \t]*`umask`[ \t]*-eq[ \t]*0[ \t]*\][ \t]*&&[ \t]*umask[ \t]+0*27[ \t]*$'
+                )
+            ) != none
+          }}
+
+    ####################################################################
+    # Remediate only the known noncompliant RHEL fallback
+    ####################################################################
+
+    - name: "5.4.3.3 | PATCH | Set /etc/bashrc fallback umask | RHEL10 101"
+      when:
+        - fiserv_rhel10_5433_bashrc_stat.stat.exists
+        - fiserv_rhel10_5433_bashrc_legacy_umask_present | bool
+        - not fiserv_rhel10_5433_bashrc_compliant_umask_present | bool
+      ansible.builtin.replace:
+        path: /etc/bashrc
+        regexp: '(^[ \t]*\[[ \t]*`umask`[ \t]*-eq[ \t]*0[ \t]*\][ \t]*&&[ \t]*umask[ \t]+)0*22([ \t]*$)'
+        replace: '\g<1>{{ rhel10cis_bash_umask }}\g<2>'
+        backup: true
+      register: fiserv_rhel10_5433_bashrc_remediation
+
+    ####################################################################
+    # Gather final evidence
+    ####################################################################
+
+    - name: "5.4.3.3 | AUDIT | Read resulting /etc/bashrc configuration | RHEL10 101"
+      when: fiserv_rhel10_5433_bashrc_stat.stat.exists
+      ansible.builtin.slurp:
+        src: /etc/bashrc
+      register: fiserv_rhel10_5433_bashrc_after
+
+    - name: "5.4.3.3 | AUDIT | Extract resulting /etc/bashrc umask lines | RHEL10 101"
+      ansible.builtin.set_fact:
+        fiserv_rhel10_5433_bashrc_umask_lines: >-
+          {{
+            (
+              fiserv_rhel10_5433_bashrc_after.content
+              | b64decode
+            ).splitlines()
+            | select('search', '(^|[[:space:]])umask([[:space:]]|$)')
+            | list
+          }}
+
+        fiserv_rhel10_5433_bashrc_final_compliant: >-
+          {{
+            (
+              fiserv_rhel10_5433_bashrc_after.content
+              | b64decode
+              | regex_search(
+                  '(?m)^[ \t]*\[[ \t]*`umask`[ \t]*-eq[ \t]*0[ \t]*\][ \t]*&&[ \t]*umask[ \t]+0*27[ \t]*$'
+                )
+            ) != none
+          }}
+
+
+    ####################################################################
+    # Validate final state
+    ####################################################################
+
+    - name: "5.4.3.3 | VERIFY | Validate /etc/bashrc fallback umask | RHEL10 101"
+      ansible.builtin.assert:
+        that:
+          - fiserv_rhel10_5433_bashrc_stat.stat.exists
+          - fiserv_rhel10_5433_bashrc_final_compliant | bool
+        fail_msg: >-
+          CIS 5.4.3.3 supplemental remediation could not verify a compliant
+          /etc/bashrc fallback umask. Expected the RHEL fallback expression
+          to specify umask 027 or 0027. The task intentionally did not insert
+          an unfamiliar construct or replace the complete /etc/bashrc file.
+        success_msg: >-
+          CIS 5.4.3.3 verified that the /etc/bashrc fallback umask is
+          configured as 027 or 0027.
+
+    ####################################################################
+    # Emit callback/reporting evidence
+    ####################################################################
+
+    - name: "5.4.3.3 | AUDIT | Record /etc/bashrc default umask | RHEL10 101"
+      vars:
+        fiserv_compliance_expected_value: >-
+          /etc/bashrc fallback umask is 027 or 0027
+      ansible.builtin.debug:
+        msg:
+          file: /etc/bashrc
+          expected_value: "{{ fiserv_compliance_expected_value }}"
+          configured_umask: "{{ rhel10cis_bash_umask }}"
+          observed_umask_lines: >-
+            {{ fiserv_rhel10_5433_bashrc_umask_lines }}
+          legacy_umask_022_detected_before_remediation: >-
+            {{ fiserv_rhel10_5433_bashrc_legacy_umask_present | bool }}
+          remediation_changed_file: >-
+            {{
+              fiserv_rhel10_5433_bashrc_remediation.changed
+              | default(false)
+              | bool
+            }}
+          final_compliant: >-
+            {{ fiserv_rhel10_5433_bashrc_final_compliant | bool }}
+      tags:
+        - fiserv
+        - fiserv_rhel10cis_rule_5_4_3_3_bashrc
+        - level1-server
+        - level1-workstation
+        - audit
+        - umask
+        - rule_5.4.3.3

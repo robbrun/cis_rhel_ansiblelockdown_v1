@@ -1,0 +1,202 @@
+---
+###############################################################################
+# RHEL 9 CIS Benchmark 2.0.0
+# Control 4.2.2 - Ensure firewalld loopback traffic is configured
+#
+# The upstream RHEL 9 CIS Ansible Lockdown role adds the IPv4 and IPv6
+# loopback anti-spoofing rich rules to rhel9cis_default_zone, which is
+# public in the Fiserv RHEL 9 baseline.
+#
+# The upstream implementation does not assign the loopback interface, lo,
+# to the trusted zone. The CIS 4.2.2 remediation and RHEL 9 OpenSCAP content
+# expect:
+#
+#   1. lo assigned to the trusted zone
+#   2. the trusted zone target set to ACCEPT
+#   3. the IPv4 loopback anti-spoofing rule in the trusted zone
+#   4. the IPv6 loopback anti-spoofing rule in the trusted zone when IPv6
+#      is enabled
+#
+# This custom Fiserv implementation supplements the upstream role. It does
+# not remove the existing rich rules from the public zone.
+###############################################################################
+
+- name: "4.2.2 | PATCH | Ensure firewalld loopback traffic is configured | RHEL9 200"
+  when:
+    - fiserv_rhel9cis_rule_4_2_2 | default(false) | bool
+    - rhel9cis_firewall | default('firewalld') == 'firewalld'
+  vars:
+    fiserv_compliance_expected_value: >-
+      lo assigned to {{ fiserv_rhel9cis_loopback_firewall_zone | default('trusted') }};
+      trusted target ACCEPT; IPv4 and applicable IPv6 loopback
+      anti-spoofing rich rules enabled
+    fiserv_rhel9_loopback_zone: >-
+      {{ fiserv_rhel9cis_loopback_firewall_zone | default('trusted') }}
+    fiserv_rhel9_loopback_ipv4_rule: >-
+      rule family="ipv4" source address="127.0.0.1"
+      destination NOT address="127.0.0.1" drop
+    fiserv_rhel9_loopback_ipv6_rule: >-
+      rule family="ipv6" source address="::1"
+      destination NOT address="::1" drop
+  tags:
+    - level1-server
+    - level1-workstation
+    - patch
+    - firewalld
+    - fiserv
+    - rule_4.2.2
+    - fiserv_rule_4.2.2
+    - NIST800-53R5_SC-7
+  block:
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Check firewalld state | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - --state
+      changed_when: false
+      register: fiserv_rhel9_firewalld_state
+
+    - name: "4.2.2 | PATCH | Ensure firewalld loopback traffic is configured | Assign lo to trusted zone | RHEL9 200"
+      ansible.posix.firewalld:
+        zone: "{{ fiserv_rhel9_loopback_zone }}"
+        interface: lo
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: "4.2.2 | PATCH | Ensure firewalld loopback traffic is configured | Set trusted zone target to ACCEPT | RHEL9 200"
+      ansible.posix.firewalld:
+        zone: "{{ fiserv_rhel9_loopback_zone }}"
+        target: ACCEPT
+        permanent: true
+        state: enabled
+      register: fiserv_rhel9_trusted_target
+
+    - name: "4.2.2 | PATCH | Ensure firewalld loopback traffic is configured | Reload firewalld after zone configuration | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - --reload
+      when: fiserv_rhel9_trusted_target.changed
+      changed_when: true
+
+    - name: "4.2.2 | PATCH | Ensure firewalld loopback traffic is configured | Add IPv4 anti-spoofing rule | RHEL9 200"
+      ansible.posix.firewalld:
+        zone: "{{ fiserv_rhel9_loopback_zone }}"
+        rich_rule: "{{ fiserv_rhel9_loopback_ipv4_rule }}"
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Check IPv6 state | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - cat
+          - /sys/module/ipv6/parameters/disable
+      changed_when: false
+      failed_when: false
+      register: fiserv_rhel9_ipv6_disabled
+
+    - name: "4.2.2 | PATCH | Ensure firewalld loopback traffic is configured | Add IPv6 anti-spoofing rule | RHEL9 200"
+      when:
+        - fiserv_rhel9_ipv6_disabled.rc == 0
+        - fiserv_rhel9_ipv6_disabled.stdout | trim == "0"
+      ansible.posix.firewalld:
+        zone: "{{ fiserv_rhel9_loopback_zone }}"
+        rich_rule: "{{ fiserv_rhel9_loopback_ipv6_rule }}"
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Verify lo zone | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - --get-zone-of-interface=lo
+      changed_when: false
+      register: fiserv_rhel9_loopback_zone_after
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Verify trusted target | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - --permanent
+          - "--zone={{ fiserv_rhel9_loopback_zone }}"
+          - --get-target
+      changed_when: false
+      register: fiserv_rhel9_trusted_target_verify
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Capture trusted rich rules | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - "--zone={{ fiserv_rhel9_loopback_zone }}"
+          - --list-rich-rules
+      changed_when: false
+      failed_when: false
+      register: fiserv_rhel9_loopback_rich_rules_after
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Verify IPv4 trusted rich rule | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - "--zone={{ fiserv_rhel9_loopback_zone }}"
+          - "--query-rich-rule={{ fiserv_rhel9_loopback_ipv4_rule }}"
+      changed_when: false
+      failed_when: false
+      register: fiserv_rhel9_loopback_ipv4_rule_after
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Verify IPv6 trusted rich rule | RHEL9 200"
+      when:
+        - fiserv_rhel9_ipv6_disabled.rc == 0
+        - fiserv_rhel9_ipv6_disabled.stdout | trim == "0"
+      ansible.builtin.command:
+        argv:
+          - firewall-cmd
+          - "--zone={{ fiserv_rhel9_loopback_zone }}"
+          - "--query-rich-rule={{ fiserv_rhel9_loopback_ipv6_rule }}"
+      changed_when: false
+      failed_when: false
+      register: fiserv_rhel9_loopback_ipv6_rule_after
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Show validation evidence | RHEL9 200"
+      ansible.builtin.debug:
+        msg:
+          - "firewalld state={{ fiserv_rhel9_firewalld_state.stdout | default('unknown') | trim }}"
+          - "lo zone={{ fiserv_rhel9_loopback_zone_after.stdout | default('unknown') | trim }}"
+          - "expected zone={{ fiserv_rhel9_loopback_zone }}"
+          - "trusted target={{ fiserv_rhel9_trusted_target_verify.stdout | default('unknown') | trim }}"
+          - "trusted rich rules={{ fiserv_rhel9_loopback_rich_rules_after.stdout_lines | default([]) }}"
+          - "IPv4 anti-spoofing query rc={{ fiserv_rhel9_loopback_ipv4_rule_after.rc | default('unknown') }}"
+          - "IPv4 anti-spoofing query result={{ fiserv_rhel9_loopback_ipv4_rule_after.stdout | default('unknown') | trim }}"
+          - "IPv4 anti-spoofing query stderr={{ fiserv_rhel9_loopback_ipv4_rule_after.stderr | default('') | trim }}"
+          - "IPv6 module disable={{ fiserv_rhel9_ipv6_disabled.stdout | default('unknown') | trim }}"
+          - "IPv6 anti-spoofing rule required={{ fiserv_rhel9_ipv6_disabled.rc == 0 and (fiserv_rhel9_ipv6_disabled.stdout | trim == '0') }}"
+          - "IPv6 anti-spoofing query rc={{ fiserv_rhel9_loopback_ipv6_rule_after.rc | default('not required') }}"
+          - "IPv6 anti-spoofing query result={{ fiserv_rhel9_loopback_ipv6_rule_after.stdout | default('not required') | trim }}"
+          - "IPv6 anti-spoofing query stderr={{ fiserv_rhel9_loopback_ipv6_rule_after.stderr | default('') | trim }}"
+
+    - name: "4.2.2 | AUDIT | Ensure firewalld loopback traffic is configured | Validate resulting configuration | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - >-
+            (fiserv_rhel9_loopback_zone_after.stdout | trim) ==
+            fiserv_rhel9_loopback_zone
+          - >-
+            (fiserv_rhel9_trusted_target_verify.stdout | trim | upper) ==
+            "ACCEPT"
+          - fiserv_rhel9_loopback_ipv4_rule_after.rc == 0
+          - >-
+            fiserv_rhel9_ipv6_disabled.rc != 0 or
+            (fiserv_rhel9_ipv6_disabled.stdout | trim) != "0" or
+            (fiserv_rhel9_loopback_ipv6_rule_after.rc | default(1)) == 0
+        fail_msg: >-
+          RHEL 9 CIS 4.2.2 remediation did not produce the expected
+          firewalld loopback configuration. Review the validation evidence
+          above for the lo interface zone, trusted-zone target, and trusted-zone
+          rich-rule query results.
+        success_msg: >-
+          RHEL 9 CIS 4.2.2 firewalld loopback configuration is present:
+          lo is assigned to the trusted zone, the zone target is ACCEPT,
+          and the applicable loopback anti-spoofing rules are enabled.

@@ -21,6 +21,9 @@
 - name: Import task cis_5.4.3.2.yml
   ansible.builtin.import_tasks: cis_5.4.3.2.yml
 
+- name: Import task cis_5.4.3.3_bashrc.yml
+  ansible.builtin.import_tasks: cis_5.4.3.3_bashrc.yml
+
 - name: Import task cis_6.2.1.x.yml
   ansible.builtin.import_tasks: cis_6.2.1.x.yml
 
@@ -30,6 +33,41 @@
 - name: Import task cis_6.2.3.x.yml
   ansible.builtin.import_tasks: cis_6.2.3.x.yml
 
+- name: Show OpenSCAP auditd remediation gate
+  ansible.builtin.debug:
+    msg:
+      - "OpenSCAP auditd remediation required: {{ fiserv_run_auditd_remediation | default('UNDEFINED') }}"
+      - "Gate valid: {{ fiserv_openscap_auditd_gate_valid | default('UNDEFINED') }}"
+      - "Gate reason: {{ fiserv_openscap_auditd_gate_reason | default('No PRE OpenSCAP gate decision is available.') }}"
+      - "The Fiserv CIS 6.3.x auditd remediation will run only when remediation is required."
+  tags:
+    - always
+  
+# NOTE: import_tasks is intentionally used here instead of include_tasks.
+#
+# The Fiserv CIS role relies on the tags defined inside
+# cis_6.3.x_auditd.yml for individual CIS rule/tag processing.
+# Using import_tasks statically loads those tasks so their existing
+# per-rule tags remain available to Ansible as designed.
+#
+# When the PRE OpenSCAP auditd gate determines remediation is NOT
+# required (fiserv_run_auditd_remediation=false), Ansible will still
+# cycle through the statically imported auditd tasks and report them
+# as SKIPPED. This is expected behavior with import_tasks.
+#
+# Although processing the skipped tasks still takes some time, it is
+# significantly faster than executing the full auditd remediation and
+# avoids unnecessary changes to an already-reconciled system. Current
+# testing shows the gate can save approximately 10 minutes versus
+# actually applying the full Fiserv auditd remediation.
+#
+# Do not change this to include_tasks solely to eliminate the visible
+# SKIPPED tasks without first validating that all existing Fiserv CIS
+# per-rule tag behavior is preserved.
 - name: Import task cis_6.3.x_auditd.yml
   ansible.builtin.import_tasks: cis_6.3.x_auditd.yml
+  when:
+    - fiserv_run_auditd_remediation | default(true) | bool
+
+#Look in AAP output for this to see any decisioning for true or false for auditd skip/run: OpenSCAP auditd gate | Report decision
 

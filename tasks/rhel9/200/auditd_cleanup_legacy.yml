@@ -1,0 +1,190 @@
+---
+###############################################################################
+# Fiserv RHEL 9 CIS 2.0.0
+# Legacy CIS Ansible Lockdown auditd rules migration
+#
+# PURPOSE:
+#   When PRE OpenSCAP determines that RHEL 9 auditd remediation is required,
+#   discover, archive, and remove legacy CIS Ansible Lockdown rule files before
+#   applying the authoritative OpenSCAP-derived RHEL 9 audit rules.
+#
+# SAFETY:
+#   - Examines only regular *.rules files in /etc/audit/rules.d.
+#   - Classifies a file as legacy only when an approved ownership marker occurs
+#     within its first 10 lines.
+#   - Preserves audit.rules, Tanium rules, and unknown/custom rule files unless
+#     they contain an approved legacy Ansible Lockdown ownership marker.
+#   - Archives every identified legacy file before deleting it.
+#
+# EXTENDING:
+#   Add future approved ownership markers to
+#   fiserv_rhel9_legacy_auditd_header_marker_regex.
+#
+# CALLER REQUIREMENT:
+#   The parent import of cis_6.3.x_auditd.yml must be gated by:
+#     fiserv_run_auditd_remediation | default(true) | bool
+###############################################################################
+
+- name: Fiserv RHEL9 auditd migration | Define legacy header markers
+  ansible.builtin.set_fact:
+    fiserv_rhel9_legacy_auditd_header_marker_regex: >-
+      (?im)(Ansible-lockdown|MindPoint Group|Tyto Athene)
+    fiserv_rhel9_identified_legacy_auditd_files: []
+    fiserv_rhel9_preserved_auditd_files: []
+    fiserv_rhel9_auditd_migration_archive_dir: ""
+
+- name: Fiserv RHEL9 auditd migration | Discover persistent audit rule files
+  ansible.builtin.find:
+    paths: /etc/audit/rules.d
+    patterns: "*.rules"
+    file_type: file
+    recurse: false
+  register: fiserv_rhel9_discovered_auditd_rule_files
+
+- name: Fiserv RHEL9 auditd migration | Read discovered audit rule files
+  ansible.builtin.slurp:
+    src: "{{ item.path }}"
+  loop: "{{ fiserv_rhel9_discovered_auditd_rule_files.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: fiserv_rhel9_discovered_auditd_rule_contents
+
+- name: Fiserv RHEL9 auditd migration | Identify legacy Ansible Lockdown files
+  ansible.builtin.set_fact:
+    fiserv_rhel9_identified_legacy_auditd_files: >-
+      {{
+        fiserv_rhel9_identified_legacy_auditd_files
+        + [item.item.path]
+      }}
+  loop: "{{ fiserv_rhel9_discovered_auditd_rule_contents.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  vars:
+    fiserv_rhel9_auditd_header: >-
+      {{
+        (item.content | b64decode).split('\n')[0:10]
+        | join('\n')
+      }}
+  when:
+    - item.content is defined
+    - >-
+      fiserv_rhel9_auditd_header
+      is regex(fiserv_rhel9_legacy_auditd_header_marker_regex)
+
+- name: Fiserv RHEL9 auditd migration | Record preserved audit rule files
+  ansible.builtin.set_fact:
+    fiserv_rhel9_preserved_auditd_files: >-
+      {{
+        (fiserv_rhel9_discovered_auditd_rule_files.files | default([])
+        | map(attribute='path') | list)
+        | difference(fiserv_rhel9_identified_legacy_auditd_files)
+      }}
+
+- name: Fiserv RHEL9 auditd migration | Collect UTC archive timestamp
+  ansible.builtin.command:
+    cmd: date -u +%Y%m%dT%H%M%SZ
+  register: fiserv_rhel9_auditd_migration_timestamp_cmd
+  changed_when: false
+  check_mode: false
+  when:
+    - fiserv_rhel9_identified_legacy_auditd_files | length > 0
+
+- name: Fiserv RHEL9 auditd migration | Set timestamped archive location
+  ansible.builtin.set_fact:
+    fiserv_rhel9_auditd_migration_timestamp: >-
+      {{ fiserv_rhel9_auditd_migration_timestamp_cmd.stdout }}
+    fiserv_rhel9_auditd_migration_archive_dir: >-
+      /var/log/compliance/auditd_migration/{{
+        fiserv_rhel9_auditd_migration_timestamp_cmd.stdout
+      }}
+  when:
+    - fiserv_rhel9_identified_legacy_auditd_files | length > 0
+
+- name: Fiserv RHEL9 auditd migration | Create timestamped archive directory
+  ansible.builtin.file:
+    path: "{{ fiserv_rhel9_auditd_migration_archive_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when:
+    - fiserv_rhel9_identified_legacy_auditd_files | length > 0
+
+- name: Fiserv RHEL9 auditd migration | Archive legacy rule files
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: >-
+      {{ fiserv_rhel9_auditd_migration_archive_dir }}/{{ item | basename }}
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+  loop: "{{ fiserv_rhel9_identified_legacy_auditd_files }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Fiserv RHEL9 auditd migration | Record migration manifest
+  ansible.builtin.copy:
+    dest: "{{ fiserv_rhel9_auditd_migration_archive_dir }}/manifest.yml"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+    content: |
+      ---
+      migration_timestamp_utc: "{{ fiserv_rhel9_auditd_migration_timestamp }}"
+      operating_system: "RHEL 9"
+      cis_version: "2.0.0"
+      hostname: "{{ ansible_facts.fqdn | default(inventory_hostname) }}"
+      reason: "PRE OpenSCAP auditd evaluation required remediation"
+      ownership_marker_regex: "{{ fiserv_rhel9_legacy_auditd_header_marker_regex }}"
+      archived_and_removed_files:
+      {% for audit_file in fiserv_rhel9_identified_legacy_auditd_files %}
+        - "{{ audit_file }}"
+      {% endfor %}
+      preserved_files:
+      {% for audit_file in fiserv_rhel9_preserved_auditd_files %}
+        - "{{ audit_file }}"
+      {% endfor %}
+  when:
+    - fiserv_rhel9_identified_legacy_auditd_files | length > 0
+
+- name: Fiserv RHEL9 auditd migration | Remove archived legacy rule files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ fiserv_rhel9_identified_legacy_auditd_files }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Fiserv RHEL9 auditd migration | Report migration result
+  ansible.builtin.debug:
+    msg:
+      - >-
+        Legacy Ansible Lockdown audit files found:
+        {{ fiserv_rhel9_identified_legacy_auditd_files | length }}
+      - >-
+        Archived and removed:
+        {{
+          fiserv_rhel9_identified_legacy_auditd_files | join(', ')
+          if fiserv_rhel9_identified_legacy_auditd_files | length > 0
+          else 'none'
+        }}
+      - >-
+        Preserved audit rule files:
+        {{
+          fiserv_rhel9_preserved_auditd_files | join(', ')
+          if fiserv_rhel9_preserved_auditd_files | length > 0
+          else 'none'
+        }}
+      - >-
+        Archive directory:
+        {{
+          fiserv_rhel9_auditd_migration_archive_dir
+          if fiserv_rhel9_identified_legacy_auditd_files | length > 0
+          else 'not created'
+        }}
+      - >-
+        The OpenSCAP-derived RHEL 9 auditd remediation will now establish
+        the authoritative persistent CIS audit rule configuration.

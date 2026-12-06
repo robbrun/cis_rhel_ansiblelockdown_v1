@@ -1,0 +1,161 @@
+---
+- name: "1.6.3 | PATCH | Ensure system-wide crypto policy disables SHA-1 hash and signature support | RHEL9 200"
+  when:
+    - fiserv_rhel9cis_rule_1_6_3 | default(false) | bool
+  vars:
+    fiserv_rhel9_crypto_policy_required_modules:
+      - "NO-SHA1"
+      - "NO-RPMSHA1"
+    fiserv_rhel9_no_sha1_module_file: "/etc/crypto-policies/policies/modules/NO-SHA1.pmod"
+    fiserv_rhel9_no_rpmsha1_module_file: "/etc/crypto-policies/policies/modules/NO-RPMSHA1.pmod"
+    fiserv_rhel9_rpm_sequoia_backend_file: "/etc/crypto-policies/back-ends/rpm-sequoia.config"
+    fiserv_compliance_expected_value: >-
+      NO-SHA1 active with hash=-SHA1, sign=-*-SHA1, sha1_in_certs=0;
+      when the rpm-sequoia backend exists, NO-RPMSHA1 active with hash@rpm=-SHA1
+  tags:
+    - fiserv
+    - patch
+    - crypto
+    - rule_1.6.3
+
+  block:
+    - name: "1.6.3 | AUDIT | Read active system-wide crypto policy | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --show
+      register: fiserv_rhel9_crypto_policy_before
+      changed_when: false
+
+    - name: "1.6.3 | AUDIT | Validate active crypto policy was returned | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - fiserv_rhel9_crypto_policy_before.rc == 0
+          - fiserv_rhel9_crypto_policy_before.stdout | trim | length > 0
+          - (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')[0] != 'LEGACY'
+        fail_msg: >-
+          Unable to safely manage CIS 1.6.3 because the active system-wide
+          crypto policy is empty, unreadable, or set to LEGACY.
+
+    - name: "1.6.3 | AUDIT | Check for rpm-sequoia crypto backend | RHEL9 200"
+      ansible.builtin.stat:
+        path: "{{ fiserv_rhel9_rpm_sequoia_backend_file }}"
+      register: fiserv_rhel9_rpm_sequoia_backend
+
+    - name: "1.6.3 | PATCH | Deploy NO-SHA1 crypto policy module | RHEL9 200"
+      ansible.builtin.template:
+        src: rhel9/200/NO-SHA1.pmod.j2
+        dest: "{{ fiserv_rhel9_no_sha1_module_file }}"
+        owner: root
+        group: root
+        mode: "0640"
+      register: fiserv_rhel9_no_sha1_module
+
+    - name: "1.6.3 | PATCH | Deploy NO-RPMSHA1 crypto policy module | RHEL9 200"
+      ansible.builtin.template:
+        src: rhel9/200/NO-RPMSHA1.pmod.j2
+        dest: "{{ fiserv_rhel9_no_rpmsha1_module_file }}"
+        owner: root
+        group: root
+        mode: "0640"
+      register: fiserv_rhel9_no_rpmsha1_module
+      when:
+        - fiserv_rhel9_rpm_sequoia_backend.stat.exists | default(false)
+
+    - name: "1.6.3 | FACT | Build required crypto policy module list | RHEL9 200"
+      ansible.builtin.set_fact:
+        fiserv_rhel9_crypto_policy_modules_after: >-
+          {{
+            (
+              (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')[1:]
+              + ['NO-SHA1']
+              + (
+                  ['NO-RPMSHA1']
+                  if fiserv_rhel9_rpm_sequoia_backend.stat.exists | default(false)
+                  else []
+                )
+            )
+            | unique
+            | list
+          }}
+
+    - name: "1.6.3 | FACT | Build required active crypto policy | RHEL9 200"
+      ansible.builtin.set_fact:
+        fiserv_rhel9_crypto_policy_required: >-
+          {{
+            (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')[0]
+            ~ (
+                ':' ~ (fiserv_rhel9_crypto_policy_modules_after | join(':'))
+                if fiserv_rhel9_crypto_policy_modules_after | length > 0
+                else ''
+              )
+          }}
+
+    - name: "1.6.3 | PATCH | Activate required crypto policy modules | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --set
+          - "{{ fiserv_rhel9_crypto_policy_required }}"
+      register: fiserv_rhel9_crypto_policy_set
+      when:
+        - >-
+          fiserv_rhel9_no_sha1_module.changed
+          or (
+            fiserv_rhel9_no_rpmsha1_module is defined
+            and fiserv_rhel9_no_rpmsha1_module.changed | default(false)
+          )
+          or (fiserv_rhel9_crypto_policy_before.stdout | trim)
+             != fiserv_rhel9_crypto_policy_required
+      changed_when: true
+
+    - name: "1.6.3 | AUDIT | Check generated crypto policy matches configuration | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --check
+      register: fiserv_rhel9_crypto_policy_check
+      changed_when: false
+      failed_when: fiserv_rhel9_crypto_policy_check.rc != 0
+
+    - name: "1.6.3 | AUDIT | Read applied system-wide crypto policy | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --show
+      register: fiserv_rhel9_crypto_policy_after
+      changed_when: false
+
+    - name: "1.6.3 | AUDIT | Read NO-SHA1 crypto policy module | RHEL9 200"
+      ansible.builtin.slurp:
+        src: "{{ fiserv_rhel9_no_sha1_module_file }}"
+      register: fiserv_rhel9_no_sha1_module_raw
+
+    - name: "1.6.3 | AUDIT | Read NO-RPMSHA1 crypto policy module | RHEL9 200"
+      ansible.builtin.slurp:
+        src: "{{ fiserv_rhel9_no_rpmsha1_module_file }}"
+      register: fiserv_rhel9_no_rpmsha1_module_raw
+      when:
+        - fiserv_rhel9_rpm_sequoia_backend.stat.exists | default(false)
+
+    - name: "1.6.3 | AUDIT | Validate SHA-1 crypto policy modules | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - "'NO-SHA1' in (fiserv_rhel9_crypto_policy_after.stdout | trim).split(':')"
+          - "'hash = -SHA1' in (fiserv_rhel9_no_sha1_module_raw.content | b64decode)"
+          - "'sign = -*-SHA1' in (fiserv_rhel9_no_sha1_module_raw.content | b64decode)"
+          - "'sha1_in_certs = 0' in (fiserv_rhel9_no_sha1_module_raw.content | b64decode)"
+          - >-
+            not (fiserv_rhel9_rpm_sequoia_backend.stat.exists | default(false))
+            or 'NO-RPMSHA1' in (fiserv_rhel9_crypto_policy_after.stdout | trim).split(':')
+          - >-
+            not (fiserv_rhel9_rpm_sequoia_backend.stat.exists | default(false))
+            or 'hash@rpm = -SHA1' in
+               ((fiserv_rhel9_no_rpmsha1_module_raw.content | default('') | b64decode))
+          - fiserv_rhel9_crypto_policy_check.rc == 0
+        fail_msg: >-
+          CIS 1.6.3 remediation did not leave the required SHA-1 crypto policy
+          modules active and correctly configured.
+        success_msg: >-
+          CIS 1.6.3 SHA-1 crypto policy modules are active and the configured
+          crypto policy matches the generated policy.

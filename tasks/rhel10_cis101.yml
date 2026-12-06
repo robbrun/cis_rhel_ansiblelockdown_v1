@@ -1,0 +1,3 @@
+---
+- name: Load RHEL 10 CIS 1.0.1 Fiserv tasks
+  ansible.builtin.import_tasks: rhel10/101/main.yml

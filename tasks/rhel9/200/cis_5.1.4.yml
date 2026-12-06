@@ -1,0 +1,106 @@
+---
+- name: "5.1.4 | PATCH | Ensure sshd Ciphers are configured | RHEL9 200"
+  when:
+    - fiserv_rhel9cis_rule_5_1_4 | default(false) | bool
+  vars:
+    fiserv_rhel9_crypto_policy_module_name: "NO-SSHWEAKCIPHERS"
+    fiserv_rhel9_crypto_policy_module_file: "/etc/crypto-policies/policies/modules/NO-SSHWEAKCIPHERS.pmod"
+    fiserv_compliance_expected_value: >-
+      cipher@SSH = -3DES-CBC -AES-128-CBC -AES-192-CBC -AES-256-CBC -CHACHA20-POLY1305
+  tags:
+    - fiserv
+    - patch
+    - crypto
+    - rule_5.1.4
+
+  block:
+    - name: "5.1.4 | AUDIT | Read active system-wide crypto policy | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --show
+      register: fiserv_rhel9_crypto_policy_before
+      changed_when: false
+
+    - name: "5.1.4 | AUDIT | Validate active crypto policy was returned | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - fiserv_rhel9_crypto_policy_before.rc == 0
+          - fiserv_rhel9_crypto_policy_before.stdout | trim | length > 0
+          - (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')[0] != 'LEGACY'
+        fail_msg: >-
+          Unable to safely manage CIS 5.1.4 because the active system-wide
+          crypto policy is empty, unreadable, or set to LEGACY.
+
+    - name: "5.1.4 | PATCH | Deploy NO-SSHWEAKCIPHERS crypto policy module | RHEL9 200"
+      ansible.builtin.template:
+        src: rhel9/200/NO-SSHWEAKCIPHERS.pmod.j2
+        dest: "{{ fiserv_rhel9_crypto_policy_module_file }}"
+        owner: root
+        group: root
+        mode: "0640"
+      register: fiserv_rhel9_no_sshweakciphers_module
+
+    - name: "5.1.4 | FACT | Build required active crypto policy | RHEL9 200"
+      ansible.builtin.set_fact:
+        fiserv_rhel9_crypto_policy_required: >-
+          {{
+            (fiserv_rhel9_crypto_policy_before.stdout | trim)
+            if fiserv_rhel9_crypto_policy_module_name
+               in (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')
+            else
+              (fiserv_rhel9_crypto_policy_before.stdout | trim)
+              ~ ':' ~ fiserv_rhel9_crypto_policy_module_name
+          }}
+
+    - name: "5.1.4 | PATCH | Activate required crypto policy modules | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --set
+          - "{{ fiserv_rhel9_crypto_policy_required }}"
+      register: fiserv_rhel9_crypto_policy_set
+      when:
+        - >-
+          fiserv_rhel9_no_sshweakciphers_module.changed
+          or (fiserv_rhel9_crypto_policy_before.stdout | trim)
+             != fiserv_rhel9_crypto_policy_required
+      changed_when: true
+
+    - name: "5.1.4 | AUDIT | Check generated crypto policy matches configuration | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --check
+      register: fiserv_rhel9_crypto_policy_check
+      changed_when: false
+      failed_when: fiserv_rhel9_crypto_policy_check.rc != 0
+
+    - name: "5.1.4 | AUDIT | Read applied system-wide crypto policy | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --show
+      register: fiserv_rhel9_crypto_policy_after
+      changed_when: false
+
+    - name: "5.1.4 | AUDIT | Read NO-SSHWEAKCIPHERS crypto policy module | RHEL9 200"
+      ansible.builtin.slurp:
+        src: "{{ fiserv_rhel9_crypto_policy_module_file }}"
+      register: fiserv_rhel9_no_sshweakciphers_module_raw
+
+    - name: "5.1.4 | AUDIT | Validate NO-SSHWEAKCIPHERS implementation | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - fiserv_rhel9_crypto_policy_module_name in (fiserv_rhel9_crypto_policy_after.stdout | trim).split(':')
+          - >-
+            fiserv_compliance_expected_value in
+            (fiserv_rhel9_no_sshweakciphers_module_raw.content | b64decode)
+          - fiserv_rhel9_crypto_policy_check.rc == 0
+        fail_msg: >-
+          CIS 5.1.4 remediation did not leave NO-SSHWEAKCIPHERS active with
+          the approved cipher exclusions or the configured policy does not
+          match the generated policy.
+        success_msg: >-
+          CIS 5.1.4 NO-SSHWEAKCIPHERS is active with the approved cipher
+          exclusions and the configured crypto policy matches the generated policy.

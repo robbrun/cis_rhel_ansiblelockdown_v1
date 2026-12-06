@@ -1,4 +1,16 @@
 ---
+- name: Import task cis_1.6.3.yml
+  ansible.builtin.import_tasks: cis_1.6.3.yml
+
+- name: Import task cis_1.6.4.yml
+  ansible.builtin.import_tasks: cis_1.6.4.yml
+
+- name: Import task cis_4.2.2.yml
+  ansible.builtin.import_tasks: cis_4.2.2.yml
+  
+- name: Import task cis_5.1.4.yml
+  ansible.builtin.import_tasks: cis_5.1.4.yml
+
 - name: Import task cis_5.1.sshd_template.yml
   ansible.builtin.import_tasks: cis_5.1.sshd_template.yml
 
@@ -7,7 +19,10 @@
 
 - name: Import task cis_5.4.3.2.yml
   ansible.builtin.import_tasks: cis_5.4.3.2.yml
-    
+
+- name: Import task cis_5.4.3.3_bashrc.yml
+  ansible.builtin.import_tasks: cis_5.4.3.3_bashrc.yml
+
 - name: Import task cis_6.2.1.x.yml
   ansible.builtin.import_tasks: cis_6.2.1.x.yml
 
@@ -16,3 +31,46 @@
 
 - name: Import task cis_6.2.3.x.yml
   ansible.builtin.import_tasks: cis_6.2.3.x.yml
+
+# - name: Show OpenSCAP auditd remediation gate
+#   ansible.builtin.debug:
+#     msg:
+#       - "OpenSCAP auditd remediation required: {{ fiserv_run_auditd_remediation | default('UNDEFINED') }}"
+#       - "Gate valid: {{ fiserv_openscap_auditd_gate_valid | default('UNDEFINED') }}"
+#       - "Gate reason: {{ fiserv_openscap_auditd_gate_reason | default('No PRE OpenSCAP gate decision is available.') }}"
+#       - "The Fiserv RHEL 9 CIS 6.3.x auditd remediation will run only when remediation is required."
+#   tags:
+#     - always
+
+# NOTE: import_tasks is intentionally used here instead of include_tasks.
+#
+# The Fiserv RHEL 9 CIS role relies on the tags defined inside
+# cis_6.3.x_auditd.yml for individual CIS rule/tag processing.
+#
+# Using import_tasks statically loads those tasks so their existing
+# per-rule tags remain available to Ansible as designed.
+#
+# When the PRE OpenSCAP auditd gate determines remediation is NOT
+# required (fiserv_run_auditd_remediation=false), Ansible will still
+# process the statically imported auditd tasks and report them as
+# SKIPPED. This is expected behavior with import_tasks.
+#
+# The default(true) behavior is intentional and fail-safe. If the PRE
+# OpenSCAP gate was not built, is invalid, or the variable is otherwise
+# undefined, auditd remediation runs rather than being incorrectly
+# skipped.
+#
+# Do not change this to include_tasks solely to eliminate the visible
+# SKIPPED tasks without first validating that the existing Fiserv CIS
+# per-rule tag behavior is preserved.
+
+# - name: Import Fiserv RHEL 9 CIS 6.3.x auditd remediation
+#   ansible.builtin.import_tasks: cis_6.3.x_auditd.yml
+#   when:
+#     - fiserv_run_auditd_remediation | default(true) | bool
+
+# In AAP output, look for:
+#   OpenSCAP auditd gate | Report decision
+#
+# This reports the PRE OpenSCAP gate decision and explains why the
+# Fiserv RHEL 9 CIS 6.3.x auditd remediation was run or skipped.

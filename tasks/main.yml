@@ -1,46 +1,30 @@
 ---
 ###############################################################################
-# RHEL 10 / CIS 1.0.1
+# DEFAULT ROLE ENTRY POINT GUARD
+#
+# This role must be invoked by the benchmark playbooks using import_role with
+# a benchmark-specific flat tasks_from entry point.
+#
+# Supported entry points:
+#
+#   rhel8_cis300.yml
+#   rhel8_cis400.yml
+#   rhel9_cis100.yml
+#   rhel9_cis200.yml
+#   rhel10_cis101.yml
+#
+# Do not place benchmark remediation tasks in this file.
 ###############################################################################
 
-- name: Load RHEL 10 CIS 1.0.1 override tasks
-  ansible.builtin.import_tasks: rhel10/101/main.yml
-  when:
-    - target_rhel_major_version == "10"
-    - active_cis_benchmark_version == "1.0.1"
-
-###############################################################################
-# RHEL 9 / CIS 2.0.0
-###############################################################################
-
-- name: Load RHEL 9 CIS 2.0.0 override tasks
-  ansible.builtin.import_tasks: rhel9/200/main.yml
-  when:
-    - target_rhel_major_version == "9"
-    - active_cis_benchmark_version == "2.0.0"
-
-###############################################################################
-# RHEL 9 / CIS 1.0.0
-###############################################################################
-
-- name: Load RHEL 9 CIS 1.0.0 override tasks
-  ansible.builtin.import_tasks: rhel9/100/main.yml
-  when:
-    - target_rhel_major_version == "9"
-    - active_cis_benchmark_version == "1.0.0"
-
-###############################################################################
-# RHEL 8 / CIS
-###############################################################################
-
-- name: Load RHEL 8 CIS 4.0.0 override tasks
-  ansible.builtin.import_tasks: rhel8/400/main.yml
-  when:
-    - target_rhel_major_version == "8"
-    - active_cis_benchmark_version == "4.0.0"
-
-- name: Load RHEL 8 CIS 3.0.0 override tasks
-  ansible.builtin.import_tasks: rhel8/300/main.yml
-  when:
-    - target_rhel_major_version == "8"
-    - active_cis_benchmark_version == "3.0.0"
+- name: Fail if default Fiserv role entry point is loaded
+  ansible.builtin.fail:
+    msg: >-
+      UNEXPECTED ENTRY POINT:
+      fiserv_cis_rhel_ansiblelockdown_v1/tasks/main.yml was loaded for
+      {{ inventory_hostname }}.
+      RHEL={{ target_rhel_major_version | default('UNDEFINED') }}
+      CIS={{ active_cis_benchmark_version | default('UNDEFINED') }}.
+      Benchmark playbooks must use a benchmark-specific flat tasks_from
+      entry point.
+  tags:
+    - always

@@ -387,12 +387,12 @@
   - cis_6_3_1_3
   - fiserv_rhel10cis_rule_6_3_1_3
 - name: Update grub defaults and the bootloader menu
-  ansible.builtin.command: /sbin/grubby --update-kernel=ALL --args="audit_backlog_limit={{ var_audit_backlog_limit }}"
+  ansible.builtin.command: /sbin/grubby --update-kernel=ALL --args="audit_backlog_limit={{ fiserv_rhel10_var_audit_backlog_limit }}"
   when:
   - fiserv_rhel10cis_rule_6_3_1_3 | bool
   - '"kernel-core" in ansible_facts.packages'
   - '"grub2-common" in ansible_facts.packages'
-  - (grubby_info.stdout is not search('audit_backlog_limit=' ~ var_audit_backlog_limit)) or ((etc_default_grub['content'] | b64decode) is not search('audit_backlog_limit=' ~ var_audit_backlog_limit))
+  - (grubby_info.stdout is not search('audit_backlog_limit=' ~ fiserv_rhel10_var_audit_backlog_limit)) or ((etc_default_grub['content'] | b64decode) is not search('audit_backlog_limit=' ~ fiserv_rhel10_var_audit_backlog_limit))
   tags:
   - CCE-88192-0
   - DISA-STIG-RHEL-10-500030
@@ -20999,10 +20999,10 @@
   - fiserv_rhel10cis_rule_6_3_3_23
   when:
   - fiserv_rhel10cis_rule_6_3_3_23 | bool
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/rules.d/
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ fiserv_rhel10_ }} already exists in /etc/audit/rules.d/
   ansible.builtin.find:
     paths: /etc/audit/rules.d
-    contains: ^\s*-a\s+always,exit\s+-F\s+arch=b32\s+-F\s+path={{ var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perm=wa(\s|$)+
+    contains: ^\s*-a\s+always,exit\s+-F\s+arch=b32\s+-F\s+path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perm=wa(\s|$)+
     patterns: '*.rules'
   register: find_existing_watch_rules_d
   when:
@@ -21118,10 +21118,10 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ var_accounts_passwords_pam_faillock_dir }} in /etc/audit/rules.d/
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} in /etc/audit/rules.d/
   ansible.builtin.lineinfile:
     path: '{{ all_files[0] }}'
-    line: -a always,exit -F arch=b32 -F path={{ var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
+    line: -a always,exit -F arch=b32 -F path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
     create: true
     mode: '0600'
   when:
@@ -21149,10 +21149,10 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/rules.d/
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/rules.d/
   ansible.builtin.find:
     paths: /etc/audit/rules.d
-    contains: ^\s*-a\s+always,exit\s+-F\s+arch=b64\s+-F\s+path={{ var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perm=wa(\s|$)+
+    contains: ^\s*-a\s+always,exit\s+-F\s+arch=b64\s+-F\s+path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perm=wa(\s|$)+
     patterns: '*.rules'
   register: find_existing_watch_rules_d
   when:
@@ -21268,10 +21268,10 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ var_accounts_passwords_pam_faillock_dir }} in /etc/audit/rules.d/
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} in /etc/audit/rules.d/
   ansible.builtin.lineinfile:
     path: '{{ all_files[0] }}'
-    line: -a always,exit -F arch=b64 -F path={{ var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
+    line: -a always,exit -F arch=b64 -F path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
     create: true
     mode: '0600'
   when:
@@ -21299,10 +21299,10 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/audit.rules
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/audit.rules
   ansible.builtin.find:
     paths: /etc/audit/
-    contains: ^\s*-F\s+path={{ var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perms=wa(\s|$)+
+    contains: ^\s*-F\s+path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perms=wa(\s|$)+
     patterns: audit.rules
   register: find_existing_watch_audit_rules
   when:
@@ -21329,9 +21329,9 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ var_accounts_passwords_pam_faillock_dir }} in /etc/audit/audit.rules
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} in /etc/audit/audit.rules
   ansible.builtin.lineinfile:
-    line: -a always,exit -F arch=b32 -F path={{ var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
+    line: -a always,exit -F arch=b32 -F path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
     state: present
     dest: /etc/audit/audit.rules
     create: true
@@ -21361,10 +21361,10 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/audit.rules
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Check if watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} already exists in /etc/audit/audit.rules
   ansible.builtin.find:
     paths: /etc/audit/
-    contains: ^\s*-F\s+path={{ var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perms=wa(\s|$)+
+    contains: ^\s*-F\s+path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }}\s+-F\s+perms=wa(\s|$)+
     patterns: audit.rules
   register: find_existing_watch_audit_rules
   when:
@@ -21391,9 +21391,9 @@
   - restrict_strategy
   - cis_6_3_3_23
   - fiserv_rhel10cis_rule_6_3_3_23
-- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ var_accounts_passwords_pam_faillock_dir }} in /etc/audit/audit.rules
+- name: Record Attempts to Alter Logon and Logout Events - faillock - Add watch rule for {{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} in /etc/audit/audit.rules
   ansible.builtin.lineinfile:
-    line: -a always,exit -F arch=b64 -F path={{ var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
+    line: -a always,exit -F arch=b64 -F path={{ fiserv_rhel10_var_accounts_passwords_pam_faillock_dir }} -F perm=wa -F key=logins
     state: present
     dest: /etc/audit/audit.rules
     create: true
@@ -23886,7 +23886,7 @@
 - name: Configure auditd Disk Error Action on Disk Error
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
-    line: disk_error_action = {{ var_auditd_disk_error_action.split('|')[0] }}
+    line: disk_error_action = {{ fiserv_rhel10_var_auditd_disk_error_action.split('|')[0] }}
     regexp: ^\s*disk_error_action\s*=\s*.*$
     state: present
     create: true
@@ -23933,7 +23933,7 @@
 - name: Configure auditd Disk Full Action when Disk Space Is Full
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
-    line: disk_full_action = {{ var_auditd_disk_full_action.split('|')[0] }}
+    line: disk_full_action = {{ fiserv_rhel10_var_auditd_disk_full_action.split('|')[0] }}
     regexp: ^\s*disk_full_action\s*=\s*.*$
     state: present
     create: true
@@ -23984,7 +23984,7 @@
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
     regexp: ^action_mail_acct
-    line: action_mail_acct = {{ var_auditd_action_mail_acct }}
+    line: action_mail_acct = {{ fiserv_rhel10_var_auditd_action_mail_acct }}
     state: present
     create: true
     mode: u-x,g-wx,o-rwx
@@ -24039,7 +24039,7 @@
 - name: Configure auditd admin_space_left Action on Low Disk Space
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
-    line: admin_space_left_action = {{ var_auditd_admin_space_left_action .split('|')[0] }}
+    line: admin_space_left_action = {{ fiserv_rhel10_var_auditd_admin_space_left_action .split('|')[0] }}
     regexp: ^\s*admin_space_left_action\s*=\s*.*$
     state: present
     create: true
@@ -24092,7 +24092,7 @@
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
     regexp: ^\s*max_log_file\s*=\s*.*$
-    line: max_log_file = {{ var_auditd_max_log_file }}
+    line: max_log_file = {{ fiserv_rhel10_var_auditd_max_log_file }}
     state: present
     create: true
     mode: u-x,g-wx,o-rwx
@@ -24139,7 +24139,7 @@
 - name: Configure auditd max_log_file_action Upon Reaching Maximum Log Size
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
-    line: max_log_file_action = {{ var_auditd_max_log_file_action }}
+    line: max_log_file_action = {{ fiserv_rhel10_var_auditd_max_log_file_action }}
     regexp: ^\s*max_log_file_action\s*=\s*.*$
     state: present
     create: true
@@ -24194,7 +24194,7 @@
 - name: Configure auditd space_left Action on Low Disk Space
   ansible.builtin.lineinfile:
     dest: /etc/audit/auditd.conf
-    line: space_left_action = {{ var_auditd_space_left_action.split('|')[0] }}
+    line: space_left_action = {{ fiserv_rhel10_var_auditd_space_left_action.split('|')[0] }}
     regexp: ^\s*space_left_action\s*=\s*.*$
     state: present
     create: true

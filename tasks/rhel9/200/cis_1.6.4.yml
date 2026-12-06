@@ -1,0 +1,96 @@
+---
+- name: "1.6.4 | PATCH | Ensure system-wide crypto policy disables MACs less than 128 bits | RHEL9 200"
+  when:
+    - fiserv_rhel9cis_rule_1_6_4 | default(false) | bool
+  vars:
+    fiserv_rhel9_crypto_policy_module_name: "NO-WEAKMAC"
+    fiserv_rhel9_crypto_policy_module_file: "/etc/crypto-policies/policies/modules/NO-WEAKMAC.pmod"
+    fiserv_compliance_expected_value: "mac = -*-128*"
+  tags:
+    - fiserv
+    - patch
+    - crypto
+    - rule_1.6.4
+
+  block:
+    - name: "1.6.4 | AUDIT | Read active system-wide crypto policy | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --show
+      register: fiserv_rhel9_crypto_policy_before
+      changed_when: false
+
+    - name: "1.6.4 | AUDIT | Validate active crypto policy was returned | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - fiserv_rhel9_crypto_policy_before.rc == 0
+          - fiserv_rhel9_crypto_policy_before.stdout | trim | length > 0
+          - (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')[0] != 'LEGACY'
+        fail_msg: >-
+          Unable to safely manage CIS 1.6.4 because the active system-wide
+          crypto policy is empty, unreadable, or set to LEGACY.
+
+    - name: "1.6.4 | PATCH | Deploy NO-WEAKMAC crypto policy module | RHEL9 200"
+      ansible.builtin.template:
+        src: templates/rhel9/200/NO-WEAKMAC.pmod.j2
+        dest: "{{ fiserv_rhel9_crypto_policy_module_file }}"
+        owner: root
+        group: root
+        mode: "0640"
+      register: fiserv_rhel9_no_weakmac_module
+
+    - name: "1.6.4 | FACT | Build required active crypto policy | RHEL9 200"
+      ansible.builtin.set_fact:
+        fiserv_rhel9_crypto_policy_required: >-
+          {{
+            (fiserv_rhel9_crypto_policy_before.stdout | trim)
+            if fiserv_rhel9_crypto_policy_module_name
+               in (fiserv_rhel9_crypto_policy_before.stdout | trim).split(':')
+            else
+              (fiserv_rhel9_crypto_policy_before.stdout | trim)
+              ~ ':' ~ fiserv_rhel9_crypto_policy_module_name
+          }}
+
+    - name: "1.6.4 | PATCH | Activate required crypto policy modules | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --set
+          - "{{ fiserv_rhel9_crypto_policy_required }}"
+      register: fiserv_rhel9_crypto_policy_set
+      when:
+        - >-
+          fiserv_rhel9_no_weakmac_module.changed
+          or (fiserv_rhel9_crypto_policy_before.stdout | trim)
+             != fiserv_rhel9_crypto_policy_required
+      changed_when: true
+
+    - name: "1.6.4 | AUDIT | Check generated crypto policy matches configuration | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --check
+      register: fiserv_rhel9_crypto_policy_check
+      changed_when: false
+      failed_when: fiserv_rhel9_crypto_policy_check.rc != 0
+
+    - name: "1.6.4 | AUDIT | Read applied system-wide crypto policy | RHEL9 200"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/update-crypto-policies
+          - --show
+      register: fiserv_rhel9_crypto_policy_after
+      changed_when: false
+
+    - name: "1.6.4 | AUDIT | Validate NO-WEAKMAC is active | RHEL9 200"
+      ansible.builtin.assert:
+        that:
+          - fiserv_rhel9_crypto_policy_module_name in (fiserv_rhel9_crypto_policy_after.stdout | trim).split(':')
+          - fiserv_rhel9_crypto_policy_check.rc == 0
+        fail_msg: >-
+          CIS 1.6.4 remediation did not leave NO-WEAKMAC active or the
+          configured policy does not match the generated policy.
+        success_msg: >-
+          CIS 1.6.4 NO-WEAKMAC is active and the configured crypto policy
+          matches the generated policy.
